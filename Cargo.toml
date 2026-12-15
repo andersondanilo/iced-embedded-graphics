@@ -1,0 +1,85 @@
+[package]
+name = "iced_embedded_graphics"
+description = "An embedded-graphics renderer for iced-nostd (no_std iced for microcontrollers)"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+categories = ["gui", "embedded", "no-std"]
+keywords = ["gui", "embedded-graphics", "iced", "no_std", "embedded"]
+readme = "README.md"
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Host conveniences (a real clock in `iced_core::time`).
+std = ["iced_core/std", "iced_widget/std", "iced_runtime/std", "iced_graphics?/std"]
+# `canvas` widget support (`iced_graphics::geometry::Renderer`).
+canvas = ["dep:iced_graphics", "dep:lyon_path", "iced_widget/canvas"]
+# `image` widget support (raw pixels, BMP and QOI).
+image = ["dep:tinybmp", "dep:tinyqoi", "iced_core/image", "iced_widget/image", "iced_graphics?/image"]
+
+[dependencies]
+iced_core.workspace = true
+iced_widget.workspace = true
+iced_runtime.workspace = true
+iced_graphics = { workspace = true, optional = true }
+
+embedded-graphics.workspace = true
+libm.workspace = true
+num-traits.workspace = true
+lyon_path = { workspace = true, optional = true }
+tinybmp = { workspace = true, optional = true }
+tinyqoi = { workspace = true, optional = true }
+
+[dev-dependencies]
+embedded-graphics-simulator.workspace = true
+
+[workspace]
+resolver = "3"
+members = ["."]
+default-members = ["."]
+
+[workspace.dependencies]
+iced_core = { package = "iced_nostd_core", version = "0.1", default-features = false }
+iced_graphics = { package = "iced_nostd_graphics", version = "0.1", default-features = false }
+iced_widget = { package = "iced_nostd_widget", version = "0.1", default-features = false }
+iced_runtime = { package = "iced_nostd_runtime", version = "0.1", default-features = false }
+
+embedded-graphics = "0.8"
+embedded-graphics-simulator = { version = "0.7", default-features = false }
+libm = "0.2"
+lyon_path = { version = "1.0", default-features = false }
+num-traits = { version = "0.2", default-features = false, features = ["libm"] }
+tinybmp = "0.6"
+tinyqoi = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+
+[workspace.lints.rust]
+rust_2018_idioms = { level = "deny", priority = -1 }
+missing_docs = "deny"
+unsafe_code = "deny"
+unused_results = "deny"
+
+[workspace.lints.clippy]
+type_complexity = "allow"
+large_enum_variant = "allow"
+semicolon_if_nothing_returned = "deny"
+trivially_copy_pass_by_ref = "deny"
+default_trait_access = "deny"
+match_wildcard_for_single_variants = "deny"
+redundant_closure_for_method_calls = "deny"
+filter_map_next = "deny"
+manual_let_else = "deny"
+needless_borrow = "deny"
+new_without_default = "deny"
+useless_conversion = "deny"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "forbid"

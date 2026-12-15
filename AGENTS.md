@@ -76,4 +76,5 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | # | Decision | Status |
 |---|---|---|
 | [0001](docs/adr/0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](docs/adr/0002-separate-crate-depending-on-published-iced-nostd-crates.md) | Separate crate depending on the published iced-nostd crates | Accepted |
 | [0012](docs/adr/0012-use-conventional-commits.md) | Use Conventional Commits | Accepted |

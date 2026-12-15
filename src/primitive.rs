@@ -23,6 +23,8 @@ pub(crate) enum Primitive<C> {
     Quad(Quad<C>),
     /// A run of text in a single font and color.
     Text(TextRun<C>),
+    /// A built-in icon.
+    Icon(Icon<C>),
 }
 
 /// A (rounded) rectangle with an optional inner border.
@@ -48,4 +50,23 @@ pub(crate) struct TextRun<C> {
     pub paint: Paint<C>,
     pub underline: bool,
     pub strikethrough: bool,
+}
+
+/// A built-in icon, drawn as vector shapes in a square.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Icon<C> {
+    pub kind: IconKind,
+    pub rect: Rectangle,
+    pub paint: Paint<C>,
+}
+
+/// The built-in icons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IconKind {
+    Checkmark,
+    Down,
+    Up,
+    Left,
+    Right,
+    Logo,
 }

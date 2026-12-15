@@ -2,12 +2,14 @@
 mod font;
 mod paragraph;
 
+pub(crate) mod icons;
+
 pub use font::{DefaultFonts, FontProvider};
 pub use paragraph::Paragraph;
 
 use crate::color::{DisplayColor, Paint};
 use crate::convert;
-use crate::primitive::{Primitive, Quad, TextRun};
+use crate::primitive::{Icon, IconKind, Primitive, Quad, TextRun};
 use crate::renderer::Renderer;
 
 use alloc::string::String;
@@ -165,7 +167,7 @@ impl<C: DisplayColor, F: FontProvider> text::Renderer for Renderer<C, F> {
         clip_bounds: iced_core::Rectangle,
     ) {
         if text.font == ICON_FONT {
-            // Drawn as vector icons (ADR 0007).
+            self.fill_icons(&text, position, color, clip_bounds);
             return;
         }
 
@@ -195,6 +197,59 @@ impl<C: DisplayColor, F: FontProvider> text::Renderer for Renderer<C, F> {
 }
 
 impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
+    /// Draws the characters of the [`ICON_FONT`] as vector icons, each in a
+    /// square as wide as the text size, centred in its line.
+    fn fill_icons(
+        &mut self,
+        text: &text::Text<String, Font>,
+        position: iced_core::Point,
+        color: Color,
+        clip_bounds: iced_core::Rectangle,
+    ) {
+        let Some(paint) = Paint::new(color) else {
+            return;
+        };
+
+        let side = text.size.0;
+        let line = text.line_height.to_absolute(text.size).0.max(side);
+        let count = text.content.chars().count() as f32;
+        let width = side * count;
+
+        let x = match text.align_x {
+            Alignment::Center => position.x - width / 2.0,
+            Alignment::Right => position.x - width,
+            Alignment::Default | Alignment::Left | Alignment::Justified => {
+                position.x
+            }
+        };
+        let y = match text.align_y {
+            alignment::Vertical::Top => position.y,
+            alignment::Vertical::Center => position.y - line / 2.0,
+            alignment::Vertical::Bottom => position.y - line,
+        } + (line - side) / 2.0;
+
+        let transformation = self.transformation();
+        let clip = convert::rectangle(clip_bounds * transformation);
+
+        for (i, c) in text.content.chars().enumerate() {
+            let Some(kind) = IconKind::from_char(c) else {
+                continue;
+            };
+
+            let bounds = iced_core::Rectangle::new(
+                iced_core::Point::new(x + i as f32 * side, y),
+                iced_core::Size::new(side, side),
+            );
+            let rect = convert::rectangle(bounds * transformation);
+
+            self.push(
+                rect,
+                Some(clip),
+                Primitive::Icon(Icon { kind, rect, paint }),
+            );
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn push_run(
         &mut self,

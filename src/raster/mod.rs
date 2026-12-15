@@ -7,6 +7,7 @@ use crate::color::DisplayColor;
 use crate::primitive::{Item, Primitive, TextRun};
 
 use crate::quad;
+use crate::text::icons;
 use embedded_graphics::Drawable;
 use embedded_graphics::mono_font::MonoTextStyleBuilder;
 use embedded_graphics::primitives::Rectangle;
@@ -20,6 +21,7 @@ pub(crate) fn draw<C: DisplayColor>(
     match &item.primitive {
         Primitive::Quad(q) => quad::draw(q, &item.clip, surface),
         Primitive::Text(run) => draw_text(run, &item.clip, surface),
+        Primitive::Icon(icon) => icons::draw(icon, &item.clip, surface),
     }
 }
 

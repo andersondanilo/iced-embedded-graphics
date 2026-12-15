@@ -31,14 +31,22 @@ the future `embedded-graphics` renderer"), but this crate depends on the
 ## Commands
 
 ```sh
-cargo test                                   # unit + golden image tests (host)
-BLESS=1 cargo test --test golden             # regenerate tests/snapshots/*.png
-cargo clippy --all-features --all-targets
+cargo test --features canvas,image          # unit + golden image tests (host)
+BLESS=1 cargo test --features canvas --test golden   # regenerate tests/snapshots/*.png
+cargo clippy --all-targets --features canvas,image
+cargo clippy -p simulator
 cargo fmt --check
 cargo run -p simulator                       # SDL desktop demo (needs SDL2)
 cargo check --target riscv32imc-unknown-none-elf --features canvas,image
 cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 ```
+
+Examples are not default workspace members: build them with `-p`.
+`riscv-smoke` only builds for `riscv32imc-unknown-none-elf`.
+
+Golden tests drive `UserInterface` directly (build → update with
+`RedrawRequested` → draw), because `Instance` in `iced_nostd_runtime` 0.1.0
+draws a rebuilt interface and widgets lose their status.
 
 Before changing golden snapshots, look at the generated PNGs and make sure the
 change is intended.
@@ -86,4 +94,5 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0008](docs/adr/0008-no-text-editor-in-v1.md) | No text editor in the first version | Accepted |
 | [0009](docs/adr/0009-canvas-via-lyon-flattening-and-scanline-fill.md) | Canvas via lyon flattening and scanline fill | Accepted |
 | [0010](docs/adr/0010-image-formats-raw-bmp-qoi.md) | Image formats: raw, BMP and QOI | Accepted |
+| [0011](docs/adr/0011-unsupported-features-shadows-gradients-rotation.md) | Unsupported features: shadows, gradients, rotation, anti-aliasing, damage tracking | Accepted |
 | [0012](docs/adr/0012-use-conventional-commits.md) | Use Conventional Commits | Accepted |

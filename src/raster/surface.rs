@@ -1,5 +1,7 @@
-use crate::color::{DisplayColor, blend};
+use crate::color::{DisplayColor, blend, mul_u8};
+
 use crate::convert::{intersect, is_empty};
+use alloc::vec::Vec;
 
 use core::convert::Infallible;
 use embedded_graphics::Pixel;
@@ -19,6 +21,8 @@ pub(crate) struct Surface<'a, C> {
     area: Rectangle,
     clip: Rectangle,
     alpha: u8,
+    /// Reusable memory for rasterizers (e.g. coverage accumulation).
+    scratch: Vec<i32>,
 }
 
 impl<'a, C: DisplayColor> Surface<'a, C> {
@@ -34,6 +38,7 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
             area,
             clip: area,
             alpha: 255,
+            scratch: Vec::new(),
         }
     }
 
@@ -45,6 +50,34 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
     }
 
     /// Sets the opacity of the following draw calls, keeping the clip.
+    /// Returns the current clip rectangle (always inside the surface).
+    pub fn clip(&self) -> Rectangle {
+        self.clip
+    }
+
+    /// Takes the scratch memory; give it back with [`Self::put_scratch`].
+    pub fn take_scratch(&mut self) -> Vec<i32> {
+        core::mem::take(&mut self.scratch)
+    }
+
+    /// Returns scratch memory taken with [`Self::take_scratch`].
+    pub fn put_scratch(&mut self, scratch: Vec<i32>) {
+        self.scratch = scratch;
+    }
+
+    /// Blends `color` over a single pixel with an extra `coverage`
+    /// (`0..=255`) on top of the current opacity, if it is inside the clip.
+    pub fn blend_pixel(&mut self, x: i32, y: i32, color: C, coverage: u8) {
+        let p = Point::new(x, y);
+
+        if self.clip.contains(p) {
+            let index = self.index(p);
+            let pixel = &mut self.buffer[index];
+
+            *pixel = blend(*pixel, color, mul_u8(self.alpha, coverage));
+        }
+    }
+
     #[cfg(feature = "image")]
     pub fn set_alpha(&mut self, alpha: u8) {
         self.alpha = alpha;

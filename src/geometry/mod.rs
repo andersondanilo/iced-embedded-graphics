@@ -7,14 +7,13 @@ pub use frame::Frame;
 use crate::color::{DisplayColor, Paint};
 use crate::convert;
 use crate::primitive::{Polygon, Primitive};
-use crate::raster::polygon::ONE;
+use crate::raster::polygon::{ONE, bounds};
 use crate::renderer::Renderer;
 use crate::text::FontProvider;
 
 use alloc::rc::Rc;
 use alloc::vec::Vec;
-use embedded_graphics::geometry::{Point, Size};
-use embedded_graphics::primitives::Rectangle;
+use embedded_graphics::geometry::Point;
 use iced_core::text::Renderer as _;
 use iced_core::{Color, text};
 use iced_graphics::cache::{Cached, Group};
@@ -105,6 +104,7 @@ impl<C: DisplayColor, F: FontProvider> iced_graphics::geometry::Renderer
                             points: Rc::from(points),
                             ends: Rc::clone(ends),
                             even_odd: *even_odd,
+                            antialias: self.antialiasing,
                             paint,
                         }),
                     );
@@ -133,27 +133,4 @@ impl<C: DisplayColor, F: FontProvider> iced_graphics::geometry::Renderer
             }
         }
     }
-}
-
-/// The pixel bounding box of fixed point points.
-fn bounds(points: &[Point]) -> Option<Rectangle> {
-    let first = points.first()?;
-    let (mut x0, mut y0, mut x1, mut y1) = (first.x, first.y, first.x, first.y);
-
-    for p in points {
-        x0 = x0.min(p.x);
-        y0 = y0.min(p.y);
-        x1 = x1.max(p.x);
-        y1 = y1.max(p.y);
-    }
-
-    let x0 = x0.div_euclid(ONE);
-    let y0 = y0.div_euclid(ONE);
-    let x1 = x1.div_euclid(ONE) + 1;
-    let y1 = y1.div_euclid(ONE) + 1;
-
-    Some(Rectangle::new(
-        Point::new(x0, y0),
-        Size::new((x1 - x0) as u32, (y1 - y0) as u32),
-    ))
 }

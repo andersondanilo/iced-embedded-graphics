@@ -9,8 +9,10 @@ pub use paragraph::Paragraph;
 
 use crate::color::{DisplayColor, Paint};
 use crate::convert;
-use crate::primitive::{Icon, IconKind, Primitive, Quad, TextRun};
+use crate::primitive::{Primitive, Quad, TextRun};
+use crate::raster::polygon::{self, ONE};
 use crate::renderer::Renderer;
+use icons::IconKind;
 
 use alloc::string::String;
 use embedded_graphics::geometry::{Point, Size};
@@ -125,6 +127,7 @@ impl<C: DisplayColor, F: FontProvider> text::Renderer for Renderer<C, F> {
                                 radii: [0; 4],
                                 fill,
                                 border: None,
+                                antialias: false,
                             }),
                         );
                     }
@@ -236,17 +239,24 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
                 continue;
             };
 
-            let bounds = iced_core::Rectangle::new(
-                iced_core::Point::new(x + i as f32 * side, y),
-                iced_core::Size::new(side, side),
+            let origin =
+                iced_core::Point::new(x + i as f32 * side, y) * transformation;
+            let fixed = ONE as f32;
+            let polygon = kind.polygon(
+                Point::new(
+                    convert::coord(origin.x * fixed),
+                    convert::coord(origin.y * fixed),
+                ),
+                convert::coord(side * transformation.scale_factor() * fixed),
+                paint,
+                self.antialiasing,
             );
-            let rect = convert::rectangle(bounds * transformation);
 
-            self.push(
-                rect,
-                Some(clip),
-                Primitive::Icon(Icon { kind, rect, paint }),
-            );
+            let Some(bounds) = polygon::bounds(&polygon.points) else {
+                continue;
+            };
+
+            self.push(bounds, Some(clip), Primitive::Polygon(polygon));
         }
     }
 

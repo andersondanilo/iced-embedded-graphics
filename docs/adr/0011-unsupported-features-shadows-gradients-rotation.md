@@ -4,7 +4,8 @@ Date: 2026-12-15
 
 ## Status
 
-Accepted
+Accepted. The anti-aliasing item is superseded by
+[ADR 0013](0013-antialiased-geometry.md).
 
 ## Context
 

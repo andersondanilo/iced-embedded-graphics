@@ -7,10 +7,123 @@ use crate::color::DisplayColor;
 use crate::primitive::Quad;
 use crate::raster::Surface;
 
+use embedded_graphics::geometry::{Point, Size};
 use embedded_graphics::primitives::Rectangle;
 
 /// Draws a [`Quad`] clipped to `clip`.
 pub(crate) fn draw<C: DisplayColor>(
+    quad: &Quad<C>,
+    clip: &Rectangle,
+    surface: &mut Surface<'_, C>,
+) {
+    if quad.antialias && quad.radii.iter().any(|&r| r > 0) {
+        draw_antialiased(quad, clip, surface);
+    } else {
+        draw_aliased(quad, clip, surface);
+    }
+}
+
+/// Samples per pixel axis when computing corner coverage.
+const SAMPLES: i32 = 4;
+/// Sub-pixel units per pixel (samples sit at the center of each cell).
+const UNITS: i32 = 2 * SAMPLES;
+
+/// Draws a rounded [`Quad`] with anti-aliased corners.
+///
+/// Only the columns covered by a corner in a given row are sampled
+/// (`SAMPLES`²) per pixel; the rest of the row is a plain span, exactly like
+/// the aliased path.
+fn draw_antialiased<C: DisplayColor>(
+    quad: &Quad<C>,
+    clip: &Rectangle,
+    surface: &mut Surface<'_, C>,
+) {
+    let r = quad.rect;
+    let outer = Shape::new(r, quad.radii);
+    let top = r.top_left.y;
+    let bottom = top + r.size.height as i32;
+    let x0 = r.top_left.x;
+    let x1 = x0 + r.size.width as i32;
+    let y0 = top.max(clip.top_left.y);
+    let y1 = bottom.min(clip.top_left.y + clip.size.height as i32);
+
+    let border = quad.border.and_then(|(width, paint)| {
+        let width = width.min(r.size.width / 2).min(r.size.height / 2);
+
+        (width > 0).then(|| {
+            let inner = Shape::new(
+                Rectangle::new(
+                    r.top_left + Point::new(width as i32, width as i32),
+                    Size::new(
+                        r.size.width - 2 * width,
+                        r.size.height - 2 * width,
+                    ),
+                ),
+                quad.radii.map(|radius| radius.saturating_sub(width)),
+            );
+
+            (width as i32, inner, paint)
+        })
+    });
+
+    for y in y0..y1 {
+        let (left, right) = outer.corners_at(y);
+        let middle = (x0 + left as i32, x1 - right as i32);
+        let edges = (x0..middle.0).chain(middle.1..x1);
+
+        if let Some(fill) = quad.fill {
+            surface.set_state(clip, fill.alpha);
+            surface.hspan(y, middle.0, middle.1, fill.color);
+
+            for x in edges.clone() {
+                let coverage = outer.coverage(x, y);
+
+                if coverage > 0 {
+                    surface.blend_pixel(x, y, fill.color, alpha(coverage));
+                }
+            }
+        }
+
+        if let Some((width, inner, paint)) = &border {
+            surface.set_state(clip, paint.alpha);
+
+            if y < top + width || y >= bottom - width {
+                surface.hspan(y, middle.0, middle.1, paint.color);
+            } else {
+                surface.hspan(
+                    y,
+                    middle.0,
+                    (x0 + width).min(middle.1),
+                    paint.color,
+                );
+                surface.hspan(
+                    y,
+                    (x1 - width).max(middle.0),
+                    middle.1,
+                    paint.color,
+                );
+            }
+
+            for x in edges {
+                let coverage =
+                    outer.coverage(x, y).saturating_sub(inner.coverage(x, y));
+
+                if coverage > 0 {
+                    surface.blend_pixel(x, y, paint.color, alpha(coverage));
+                }
+            }
+        }
+    }
+}
+
+/// Converts a sample count (`0..=SAMPLES²`) to an alpha.
+fn alpha(coverage: u32) -> u8 {
+    let full = (SAMPLES * SAMPLES) as u32;
+
+    ((coverage * 255 + full / 2) / full) as u8
+}
+
+fn draw_aliased<C: DisplayColor>(
     quad: &Quad<C>,
     clip: &Rectangle,
     surface: &mut Surface<'_, C>,
@@ -89,6 +202,70 @@ impl Shape {
         }
     }
 
+    /// Returns the radii of the left and right corners that cover row `y`
+    /// (0 when the row is outside both corners).
+    fn corners_at(&self, y: i32) -> (u32, u32) {
+        let top = self.rect.top_left.y;
+        let bottom = top + self.rect.size.height as i32;
+        let [tl, tr, br, bl] = self.radii;
+        let from_top = (y - top) as u32;
+        let from_bottom = (bottom - 1 - y) as u32;
+        let pick = |top: u32, bottom: u32| {
+            let a = if from_top < top { top } else { 0 };
+            let b = if from_bottom < bottom { bottom } else { 0 };
+            a.max(b)
+        };
+
+        (pick(tl, bl), pick(tr, br))
+    }
+
+    /// How many of the `SAMPLES`² samples of pixel `(x, y)` are inside.
+    fn coverage(&self, x: i32, y: i32) -> u32 {
+        let mut count = 0;
+
+        for j in 0..SAMPLES {
+            let sy = y * UNITS + 2 * j + 1;
+
+            for i in 0..SAMPLES {
+                let sx = x * UNITS + 2 * i + 1;
+
+                count += u32::from(self.contains(sx, sy));
+            }
+        }
+
+        count
+    }
+
+    /// Whether a point in sub-pixel units is inside the shape.
+    fn contains(&self, sx: i32, sy: i32) -> bool {
+        let x0 = self.rect.top_left.x * UNITS;
+        let y0 = self.rect.top_left.y * UNITS;
+        let x1 = x0 + self.rect.size.width as i32 * UNITS;
+        let y1 = y0 + self.rect.size.height as i32 * UNITS;
+
+        if sx < x0 || sy < y0 || sx >= x1 || sy >= y1 {
+            return false;
+        }
+
+        let [tl, tr, br, bl] = self.radii.map(|r| r as i32 * UNITS);
+
+        let (cx, cy, r) = if sx < x0 + tl && sy < y0 + tl {
+            (x0 + tl, y0 + tl, tl)
+        } else if sx >= x1 - tr && sy < y0 + tr {
+            (x1 - tr, y0 + tr, tr)
+        } else if sx >= x1 - br && sy >= y1 - br {
+            (x1 - br, y1 - br, br)
+        } else if sx < x0 + bl && sy >= y1 - bl {
+            (x0 + bl, y1 - bl, bl)
+        } else {
+            return true;
+        };
+
+        let (dx, dy) = (i64::from(sx - cx), i64::from(sy - cy));
+
+        dx * dx + dy * dy <= i64::from(r) * i64::from(r)
+    }
+
     /// Returns the horizontal span `[x0, x1)` covered by the shape at row `y`.
     fn span(&self, y: i32) -> (i32, i32) {
         let top = self.rect.top_left.y;
@@ -146,7 +323,6 @@ fn isqrt(n: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use embedded_graphics::geometry::{Point, Size};
 
     #[test]
     fn isqrt_floors() {

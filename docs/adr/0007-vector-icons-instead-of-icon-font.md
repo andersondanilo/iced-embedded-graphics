@@ -4,7 +4,8 @@ Date: 2026-12-15
 
 ## Status
 
-Accepted
+Accepted. Icons are drawn as polygons since
+[ADR 0013](0013-antialiased-geometry.md).
 
 ## Context
 

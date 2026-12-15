@@ -39,7 +39,6 @@ pub(crate) fn opaque<C: DisplayColor>(color: iced_core::Color) -> C {
 }
 
 /// `a * b / 255`, rounded.
-#[cfg(feature = "image")]
 pub(crate) fn mul_u8(a: u8, b: u8) -> u8 {
     let x = u16::from(a) * u16::from(b) + 128;
 
@@ -74,7 +73,6 @@ mod tests {
     use super::*;
 
     #[test]
-    #[cfg(feature = "image")]
     fn mul_u8_is_exact_at_the_ends() {
         assert_eq!(mul_u8(255, 255), 255);
         assert_eq!(mul_u8(255, 0), 0);

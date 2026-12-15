@@ -21,6 +21,9 @@ with any `embedded-graphics` `DrawTarget`.
   blending in the strip buffer.
 - **Integer raster**: geometry is rounded once when recorded; raster loops
   never touch floats.
+- **Anti-aliasing** (on by default): rounded corners, canvas paths and icons
+  get smooth edges with integer-only coverage math. Turn it off with
+  `Renderer::with_antialiasing(false)`, e.g. for monochrome displays.
 - **Quads**: rounded corners and borders.
 - **Text**: `MonoFont` bitmap fonts (Latin-1 by default) chosen by size and
   weight through a type-level `FontProvider`; word/glyph wrapping, alignment,
@@ -31,8 +34,8 @@ with any `embedded-graphics` `DrawTarget`.
 - **`image`** feature: raw pixels (`Rgb565`, `Rgb888`, `Gray8`, 1-bit...),
   RGBA, BMP and QOI, sampled from flash while drawing (no decoded copies).
 
-Not supported yet: shadows, real gradients (averaged), anti-aliasing,
-rotated images/text, `text_editor` and damage tracking. See
+Not supported yet: shadows, real gradients (averaged), anti-aliased text
+(bitmap fonts), rotated images/text, `text_editor` and damage tracking. See
 [ADR 0011](docs/adr/0011-unsupported-features-shadows-gradients-rotation.md).
 
 ## Usage
@@ -123,7 +126,7 @@ cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 ```
 
 The bare-metal smoke binary links a full demo (text, icons, canvas, image) at
-about **126 KB `.text` + 58 KB `.rodata`** in release.
+about **121 KB `.text` + 58 KB `.rodata`** in release.
 
 ## Development
 

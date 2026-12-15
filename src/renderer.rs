@@ -33,6 +33,7 @@ pub struct Renderer<C, F = DefaultFonts> {
     transformations: Vec<Transformation>,
     pub(crate) default_font: Font,
     pub(crate) default_size: Pixels,
+    pub(crate) antialiasing: bool,
     _fonts: PhantomData<fn() -> F>,
 }
 
@@ -48,6 +49,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             transformations: Vec::new(),
             default_font: Font::DEFAULT,
             default_size: Pixels(16.0),
+            antialiasing: true,
             _fonts: PhantomData,
         }
     }
@@ -55,6 +57,16 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
     /// Sets the default [`Font`] of text.
     pub fn with_default_font(mut self, font: Font) -> Self {
         self.default_font = font;
+        self
+    }
+
+    /// Enables or disables anti-aliasing of rounded corners, canvas paths
+    /// and icons (enabled by default).
+    ///
+    /// Turn it off for monochrome displays, or to trade smooth edges for
+    /// speed. Text uses bitmap fonts and is never anti-aliased.
+    pub fn with_antialiasing(mut self, antialiasing: bool) -> Self {
+        self.antialiasing = antialiasing;
         self
     }
 
@@ -250,6 +262,7 @@ impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
                 radii,
                 fill,
                 border,
+                antialias: self.antialiasing,
             }),
         );
     }
@@ -311,6 +324,7 @@ fn average(gradient: &Gradient) -> Color {
 mod tests {
     use super::*;
     use crate::test_display::TestDisplay;
+    use alloc::vec::Vec;
     use embedded_graphics::pixelcolor::{Rgb888, RgbColor};
     use iced_core::Renderer as _;
     use iced_core::{
@@ -379,7 +393,7 @@ mod tests {
 
     #[test]
     fn rounded_quads_with_borders() {
-        let mut renderer = Renderer::<Rgb888>::new();
+        let mut renderer = Renderer::<Rgb888>::new().with_antialiasing(false);
         renderer.reset(rect(0.0, 0.0, 12.0, 8.0));
         renderer.fill_quad(
             renderer::Quad {
@@ -413,6 +427,74 @@ mod tests {
 .##########.
 "
         );
+    }
+
+    fn rounded(antialiasing: bool) -> Renderer<Rgb888> {
+        let mut renderer =
+            Renderer::<Rgb888>::new().with_antialiasing(antialiasing);
+        renderer.reset(rect(0.0, 0.0, 12.0, 12.0));
+        renderer.fill_quad(
+            renderer::Quad {
+                bounds: rect(0.0, 0.0, 12.0, 12.0),
+                border: Border {
+                    color: Color::from_rgb8(0, 255, 0),
+                    width: 2.0,
+                    radius: 5.0.into(),
+                },
+                ..renderer::Quad::default()
+            },
+            Color::from_rgb8(255, 0, 0),
+        );
+        renderer
+    }
+
+    fn present(renderer: &Renderer<Rgb888>, rows: usize) -> Vec<Rgb888> {
+        let mut display = TestDisplay::new(12, 12);
+        let mut buffer = alloc::vec![Rgb888::BLACK; 12 * rows];
+        renderer
+            .present(&mut display, &mut buffer, Color::BLACK)
+            .unwrap();
+        display.pixels
+    }
+
+    #[test]
+    fn antialiased_corners_blend_edges_only() {
+        let aliased = present(&rounded(false), 12);
+        let smooth = present(&rounded(true), 12);
+        let at = |pixels: &[Rgb888], x: usize, y: usize| pixels[y * 12 + x];
+
+        // Straight edges and the inside are identical.
+        for y in 5..7 {
+            for x in 0..12 {
+                assert_eq!(at(&smooth, x, y), at(&aliased, x, y), "{x},{y}");
+            }
+        }
+        assert_eq!(at(&smooth, 6, 0), Rgb888::GREEN);
+        assert_eq!(at(&smooth, 6, 6), Rgb888::RED);
+
+        // The outermost corner pixel is partially covered, so dimmer than
+        // the border but not black.
+        let corner = at(&smooth, 1, 1);
+        assert!(corner.g() > 0 && corner.g() < 255, "{corner:?}");
+        assert_eq!(at(&smooth, 0, 0), Rgb888::BLACK);
+
+        // The four corners are symmetric.
+        for y in 0..12 {
+            for x in 0..12 {
+                assert_eq!(at(&smooth, x, y), at(&smooth, 11 - x, y));
+                assert_eq!(at(&smooth, x, y), at(&smooth, x, 11 - y));
+            }
+        }
+    }
+
+    #[test]
+    fn antialiased_strips_match_a_full_buffer() {
+        let renderer = rounded(true);
+        let full = present(&renderer, 12);
+
+        for rows in 1..12 {
+            assert_eq!(present(&renderer, rows), full, "{rows} rows per strip");
+        }
     }
 
     #[test]

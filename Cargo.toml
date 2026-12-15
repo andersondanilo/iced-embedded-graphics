@@ -43,8 +43,8 @@ required-features = ["canvas"]
 
 [workspace]
 resolver = "3"
-members = ["."]
-default-members = ["."]
+members = [".", "examples/simulator"]
+default-members = [".", "examples/simulator"]
 
 [workspace.dependencies]
 iced_core = { package = "iced_nostd_core", version = "0.1", default-features = false }
@@ -53,7 +53,7 @@ iced_widget = { package = "iced_nostd_widget", version = "0.1", default-features
 iced_runtime = { package = "iced_nostd_runtime", version = "0.1", default-features = false }
 
 embedded-graphics = "0.8"
-embedded-graphics-simulator = { version = "0.7", default-features = false }
+embedded-graphics-simulator = { version = "0.8", default-features = false }
 libm = "0.2"
 lyon_path = { version = "1.0", default-features = false }
 num-traits = { version = "0.2", default-features = false, features = ["libm"] }

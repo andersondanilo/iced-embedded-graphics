@@ -1,0 +1,14 @@
+[package]
+name = "simulator"
+description = "Desktop demo of iced_embedded_graphics in the embedded-graphics SDL simulator"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+iced_embedded_graphics = { path = "../..", features = ["canvas", "std"] }
+embedded-graphics.workspace = true
+embedded-graphics-simulator = { workspace = true, features = ["with-sdl"] }

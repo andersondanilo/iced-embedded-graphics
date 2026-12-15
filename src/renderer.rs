@@ -37,6 +37,7 @@ pub struct Renderer<C, F = DefaultFonts> {
     pub(crate) antialiasing: bool,
     damage: Option<Damage>,
     hashes: Vec<u64>,
+    polygon_hashes: Vec<u64>,
     _fonts: PhantomData<fn() -> F>,
 }
 
@@ -63,6 +64,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             antialiasing: true,
             damage: None,
             hashes: Vec::new(),
+            polygon_hashes: Vec::new(),
             _fonts: PhantomData,
         }
     }
@@ -174,12 +176,26 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
                 continue;
             }
 
-            let fingerprint = damage::fingerprint(item);
             let first = ((y0 - top) as u32 / rows) as usize;
             let last = ((y1 - 1 - top) as u32 / rows) as usize;
 
-            for hash in &mut hashes[first..=last] {
-                *hash = damage::mix(*hash, fingerprint);
+            if let Primitive::Polygon(polygon) = &item.primitive {
+                let strips = &mut self.polygon_hashes;
+                strips.clear();
+                strips.resize(last - first + 1, 0);
+                damage::polygon_strips(polygon, &area, rows, first, strips);
+
+                for (hash, polygon) in
+                    hashes[first..=last].iter_mut().zip(strips)
+                {
+                    *hash = damage::mix(*hash, *polygon);
+                }
+            } else {
+                let fingerprint = damage::fingerprint(item);
+
+                for hash in &mut hashes[first..=last] {
+                    *hash = damage::mix(*hash, fingerprint);
+                }
             }
         }
 
@@ -258,12 +274,16 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
         &mut self,
         bounds: Rectangle,
         clip: Option<Rectangle>,
-        primitive: Primitive<C>,
+        mut primitive: Primitive<C>,
     ) {
-        let mut clip_rect = intersect(&self.clip(), &bounds);
+        let layer = match clip {
+            Some(extra) => intersect(&self.clip(), &extra),
+            None => self.clip(),
+        };
+        let clip_rect = intersect(&layer, &bounds);
 
-        if let Some(extra) = clip {
-            clip_rect = intersect(&clip_rect, &extra);
+        if let Primitive::Polygon(polygon) = &mut primitive {
+            polygon.layer_clip = layer;
         }
 
         if !is_empty(&clip_rect) {
@@ -695,6 +715,66 @@ mod tests {
             .present_damaged(&mut display, &mut buffer, Color::WHITE)
             .unwrap();
         assert_eq!(sent, 4);
+    }
+
+    /// One polygon with a fixed square at the top and a square at `x` in
+    /// the bottom strip (rows 9..11).
+    fn polygon_scene(renderer: &mut Renderer<Rgb888>, x: i32) {
+        use crate::raster::polygon::ONE;
+
+        renderer.reset(rect(0.0, 0.0, 12.0, 12.0));
+
+        let points: Vec<Point> = [
+            (1, 1),
+            (4, 1),
+            (4, 3),
+            (1, 3),
+            (x, 9),
+            (x + 3, 9),
+            (x + 3, 11),
+            (x, 11),
+        ]
+        .into_iter()
+        .map(|(x, y)| Point::new(x * ONE, y * ONE))
+        .collect();
+
+        let polygon = crate::primitive::Polygon {
+            points: points.into(),
+            ends: [4, 8].into(),
+            even_odd: false,
+            antialias: true,
+            paint: Paint::new(Color::WHITE).unwrap(),
+            layer_clip: Rectangle::zero(),
+        };
+        let bounds = crate::raster::polygon::bounds(&polygon.points).unwrap();
+
+        renderer.push(bounds, None, Primitive::Polygon(polygon));
+    }
+
+    #[test]
+    fn polygons_damage_only_the_strips_their_changed_edges_cross() {
+        let mut renderer = Renderer::<Rgb888>::new();
+        let mut display = TestDisplay::new(12, 12);
+        let mut buffer = [Rgb888::BLACK; 12 * 3];
+
+        polygon_scene(&mut renderer, 1);
+        let sent = renderer
+            .present_damaged(&mut display, &mut buffer, Color::BLACK)
+            .unwrap();
+        assert_eq!(sent, 4);
+
+        // The bounds of the polygon grow, but only the bottom square moved.
+        polygon_scene(&mut renderer, 7);
+        let sent = renderer
+            .present_damaged(&mut display, &mut buffer, Color::BLACK)
+            .unwrap();
+        assert_eq!(sent, 1);
+
+        let mut full = TestDisplay::new(12, 12);
+        renderer
+            .present(&mut full, &mut buffer, Color::BLACK)
+            .unwrap();
+        assert_eq!(display.pixels, full.pixels);
     }
 
     #[test]

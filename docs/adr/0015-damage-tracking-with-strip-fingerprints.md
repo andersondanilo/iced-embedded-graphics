@@ -4,7 +4,8 @@ Date: 2026-12-15
 
 ## Status
 
-Accepted
+Accepted. Amended by [ADR 0017](0017-per-strip-polygon-fingerprints.md):
+polygons are fingerprinted per strip.
 
 Supersedes the "damage tracking" item of
 [ADR 0011](0011-unsupported-features-shadows-gradients-rotation.md).

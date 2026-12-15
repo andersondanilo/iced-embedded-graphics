@@ -67,6 +67,10 @@ pub(crate) struct Polygon<C> {
     pub even_odd: bool,
     pub antialias: bool,
     pub paint: Paint<C>,
+    /// The clip of the layer the polygon was drawn in, before it was
+    /// intersected with the polygon's bounds. Set by `Renderer::push`; used by
+    /// damage tracking, which must not depend on the bounds (ADR 0015).
+    pub layer_clip: Rectangle,
 }
 
 /// A raster image scaled to a rectangle.

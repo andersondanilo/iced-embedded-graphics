@@ -107,5 +107,6 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0012](docs/adr/0012-use-conventional-commits.md) | Use Conventional Commits | Accepted |
 | [0013](docs/adr/0013-antialiased-geometry.md) | Anti-aliased geometry | Accepted |
 | [0014](docs/adr/0014-antialiased-proportional-default-font.md) | Anti-aliased proportional default font | Accepted |
-| [0015](docs/adr/0015-damage-tracking-with-strip-fingerprints.md) | Damage tracking with strip fingerprints | Accepted |
+| [0015](docs/adr/0015-damage-tracking-with-strip-fingerprints.md) | Damage tracking with strip fingerprints | Accepted, amended by 0017 |
 | [0016](docs/adr/0016-board-examples-as-standalone-crates.md) | Board examples as standalone crates | Accepted |
+| [0017](docs/adr/0017-per-strip-polygon-fingerprints.md) | Per-strip polygon fingerprints | Accepted |

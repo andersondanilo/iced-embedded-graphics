@@ -89,6 +89,7 @@ impl IconKind {
             even_odd: false,
             antialias,
             paint,
+            layer_clip: embedded_graphics::primitives::Rectangle::zero(),
         }
     }
 }

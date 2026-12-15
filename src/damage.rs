@@ -1,6 +1,7 @@
 //! Damage tracking: fingerprints of display list items (ADR 0015).
 use crate::color::{DisplayColor, Paint};
-use crate::primitive::{Item, Primitive};
+use crate::primitive::{Item, Polygon, Primitive};
+use crate::raster::polygon::ONE;
 use crate::text::Face;
 
 use core::hash::{Hash, Hasher};
@@ -105,6 +106,84 @@ pub(crate) fn fingerprint<C: DisplayColor>(item: &Item<C>) -> u64 {
     }
 
     h.finish()
+}
+
+/// Fingerprints a polygon separately for each strip it touches.
+///
+/// A strip only depends on the edges that cross its rows (plus the paint,
+/// the flags and the layer clip within the strip), so when a long shape such
+/// as a gauge arc changes at one end, only the strips around that end change.
+///
+/// `strips` receives one fingerprint per strip from `first`; strip `s`
+/// covers the pixel rows `top + s * rows ..` (clipped to `bottom`).
+pub(crate) fn polygon_strips<C: DisplayColor>(
+    polygon: &Polygon<C>,
+    area: &Rectangle,
+    rows: u32,
+    first: usize,
+    strips: &mut [u64],
+) {
+    let top = area.top_left.y;
+    let bottom = top + area.size.height as i32;
+
+    for (i, hash) in strips.iter_mut().enumerate() {
+        let strip_top = top + ((first + i) as u32 * rows) as i32;
+        let strip = Rectangle::new(
+            Point::new(area.top_left.x, strip_top),
+            embedded_graphics::geometry::Size::new(
+                area.size.width,
+                rows.min((bottom - strip_top) as u32),
+            ),
+        );
+
+        let mut h = Fnv::new();
+        h.write_u8(2);
+        rectangle(&mut h, &polygon.layer_clip.intersection(&strip));
+        h.write_u8(
+            u8::from(polygon.even_odd) | u8::from(polygon.antialias) << 1,
+        );
+        paint(&mut h, Some(polygon.paint));
+        *hash = h.finish();
+    }
+
+    let last = first + strips.len() - 1;
+    let mut start = 0;
+
+    for &end in polygon.ends.iter() {
+        let contour = &polygon.points[start..end as usize];
+        start = end as usize;
+
+        for (j, &a) in contour.iter().enumerate() {
+            let b = contour[(j + 1) % contour.len()];
+
+            // Horizontal edges never cross a sample row.
+            if a.y == b.y {
+                continue;
+            }
+
+            // Pixel rows whose samples the edge can cross.
+            let row0 = a.y.min(b.y).div_euclid(ONE);
+            let row1 = (a.y.max(b.y) - 1).div_euclid(ONE);
+
+            let strip_of =
+                |row: i32| ((row.max(top) - top) as u32 / rows) as usize;
+            let s0 = strip_of(row0).max(first);
+            let s1 = strip_of(row1.min(bottom - 1)).min(last);
+
+            if row1 < top || row0 >= bottom || s0 > s1 {
+                continue;
+            }
+
+            let mut e = Fnv::new();
+            point(&mut e, a);
+            point(&mut e, b);
+            let edge = e.finish();
+
+            for hash in &mut strips[s0 - first..=s1 - first] {
+                *hash = mix(*hash, edge);
+            }
+        }
+    }
 }
 
 fn color<C: DisplayColor>(h: &mut Fnv, color: C) {

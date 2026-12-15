@@ -273,6 +273,7 @@ mod tests {
                 color: Rgb888::WHITE,
                 alpha: 255,
             },
+            layer_clip: Rectangle::zero(),
         }
     }
 

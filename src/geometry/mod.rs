@@ -14,6 +14,7 @@ use crate::text::FontProvider;
 use alloc::rc::Rc;
 use alloc::vec::Vec;
 use embedded_graphics::geometry::Point;
+use embedded_graphics::primitives::Rectangle;
 use iced_core::text::Renderer as _;
 use iced_core::{Color, text};
 use iced_graphics::cache::{Cached, Group};
@@ -106,6 +107,7 @@ impl<C: DisplayColor, F: FontProvider> iced_graphics::geometry::Renderer
                             even_odd: *even_odd,
                             antialias: self.antialiasing,
                             paint,
+                            layer_clip: Rectangle::zero(),
                         }),
                     );
                 }

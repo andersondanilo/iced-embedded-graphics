@@ -51,10 +51,6 @@ excluded from the workspace (ADR 0016): build it from its own directory. The bun
 to the TTFs and the generated `.egf` files.
 `riscv-smoke` only builds for `riscv32imc-unknown-none-elf`.
 
-Golden tests drive `UserInterface` directly (build → update with
-`RedrawRequested` → draw), because `Instance` in `iced_nostd_runtime` 0.1.0
-draws a rebuilt interface and widgets lose their status.
-
 Before changing golden snapshots, look at the generated PNGs and make sure the
 change is intended.
 

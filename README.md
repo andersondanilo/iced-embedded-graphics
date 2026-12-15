@@ -16,6 +16,11 @@ with any `embedded-graphics` `DrawTarget`.
   them into horizontal strips of a buffer *you* provide and streams each strip
   with `fill_contiguous`. A 320×16 RGB565 strip is 10 KB; no framebuffer
   needed.
+- **Damage tracking**: `present_damaged` fingerprints the primitives of each
+  strip and only rasterizes and sends the strips that changed since the last
+  frame, which matters a lot on SPI displays.
+- **Touch input**: `TouchTracker` turns polled touch controller samples
+  (CST816, FT6236, XPT2046...) into iced touch events.
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
   `Rgb888` (`Rgb565`, `Rgb888`, `Gray8`, `BinaryColor`...), with alpha
   blending in the strip buffer.
@@ -37,7 +42,7 @@ with any `embedded-graphics` `DrawTarget`.
   RGBA, BMP and QOI, sampled from flash while drawing (no decoded copies).
 
 Not supported yet: shadows, real gradients (averaged), kerning, rotated
-images/text, `text_editor` and damage tracking. See
+images/text and `text_editor`. See
 [ADR 0011](docs/adr/0011-unsupported-features-shadows-gradients-rotation.md).
 
 ## Usage
@@ -49,8 +54,8 @@ iced_embedded_graphics = { version = "0.1", features = ["canvas"] }
 
 ```rust,ignore
 use embedded_graphics::pixelcolor::{Rgb565, RgbColor};
-use iced_embedded_graphics::Renderer;
-use iced_embedded_graphics::core::{Element, Size, clipboard, time};
+use iced_embedded_graphics::{Renderer, TouchTracker};
+use iced_embedded_graphics::core::{Element, Point, Size, clipboard, time};
 use iced_embedded_graphics::runtime::{Instance, Program};
 use iced_embedded_graphics::widget::{Theme, button, column, text};
 
@@ -82,25 +87,31 @@ impl Program for Counter {
 let mut renderer = R::new();
 let mut instance = Instance::new(Counter(0), Size::new(320.0, 240.0));
 let mut strip = [Rgb565::BLACK; 320 * 16]; // 10 KB
+let mut tracker = TouchTracker::new();
 
 loop {
     let now = /* your clock */;
     time::set_now(now);
-    // touch / buttons -> instance.queue_event(..)
+
+    // A polled touch controller, e.g. a CST816 returning Option<(x, y)>
+    let sample = touch.read().map(|(x, y)| Point::new(x as f32, y as f32));
+    if let Some(event) = tracker.update(sample) {
+        instance.queue_event(event);
+    }
+
     instance.update(&mut renderer, &mut clipboard::Null);
 
     if instance.is_redraw_needed(now) {
         instance.redraw(now, &mut renderer, &mut clipboard::Null);
-        renderer.present(&mut display, &mut strip, instance.background_color())?;
+        // Only the strips that changed are drawn and sent
+        renderer.present_damaged(&mut display, &mut strip, instance.background_color())?;
     }
 }
 ```
 
-> **Note**: in `iced_nostd_runtime` 0.1.0, `Instance::redraw` processes the
-> redraw request on one `UserInterface` and draws a freshly built one, so
-> widgets lose their status and draw with their *disabled* style. Until that
-> is fixed upstream, drive `UserInterface` directly as
-> [`examples/simulator`](examples/simulator/src/main.rs) does.
+`instance.redraw` needs the `Instance` status fix of iced_nostd 0.1.1;
+until it is published this repository patches the crates to
+`../iced-nostd` (see `AGENTS.md`).
 
 ### Custom fonts
 
@@ -135,9 +146,21 @@ type R = Renderer<embedded_graphics::pixelcolor::Rgb565, MyFonts>;
 ## Examples
 
 ```sh
-cargo run -p simulator   # SDL desktop demo (needs SDL2)
+cargo run -p simulator              # 320×240 SDL desktop demo (needs SDL2)
+cargo run -p simulator --bin round  # round 240×240 thermostat, mouse as touch
 cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 ```
+
+- [`examples/esp32-2424s012`](examples/esp32-2424s012): firmware for the
+  **ESP32-2424S012** (ESP32-C3, 1.28" round 240×240 GC9A01 over SPI,
+  CST816D touch over I2C) running the round thermostat of
+  [`examples/round-app`](examples/round-app) with damage tracking. It's a
+  standalone crate: `cd examples/esp32-2424s012 && cargo run --release`
+  (needs `espflash`).
+
+| Round thermostat (`examples/round-app`) |
+|---|
+| ![round thermostat](examples/round-app/screenshot.png) |
 
 The bare-metal smoke binary links a full demo (text, icons, canvas, image) at
 about **122 KB `.text` + 174 KB `.rodata`** in release (≈120 KB of that is

@@ -53,6 +53,8 @@ members = [
 # `riscv-smoke` is a bare-metal binary: build it with
 # `--target riscv32imc-unknown-none-elf`
 default-members = ["."]
+# Standalone firmware crates with their own target configuration (ADR 0016).
+exclude = ["examples/esp32-2424s012"]
 
 [workspace.dependencies]
 iced_core = { package = "iced_nostd_core", version = "0.1", default-features = false }

@@ -1,0 +1,46 @@
+[package]
+name = "esp32-2424s012"
+description = "iced_embedded_graphics on the ESP32-2424S012 (ESP32-C3, round 240x240 GC9A01, CST816D touch)"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "esp32-2424s012"
+test = false
+bench = false
+
+[dependencies]
+iced_embedded_graphics = { path = "../..", features = ["canvas"] }
+round-app = { path = "../round-app" }
+
+esp-hal = { version = "1.3", features = ["esp32c3"] }
+esp-alloc = { version = "0.12", features = ["esp32c3"] }
+esp-backtrace = { version = "0.21", features = ["esp32c3", "panic-handler", "println"] }
+esp-println = { version = "0.19", features = ["esp32c3"] }
+esp-bootloader-esp-idf = { version = "0.7", features = ["esp32c3"] }
+
+embedded-graphics = "0.8"
+embedded-hal = "1"
+embedded-hal-bus = "0.3"
+mipidsi = "0.10"
+
+[profile.dev]
+# Unoptimized iced is far too slow on a 160 MHz core without an FPU.
+opt-level = "s"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+debug = 2
+
+# TODO: remove once iced_nostd 0.1.1 is published (see the root Cargo.toml).
+[patch.crates-io]
+iced_nostd_core = { path = "../../../iced-nostd/core" }
+iced_nostd_graphics = { path = "../../../iced-nostd/graphics" }
+iced_nostd_widget = { path = "../../../iced-nostd/widget" }
+iced_nostd_runtime = { path = "../../../iced-nostd/runtime" }
+
+# A standalone crate: not part of the renderer's workspace (ADR 0016).
+[workspace]

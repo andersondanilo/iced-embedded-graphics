@@ -37,13 +37,17 @@ cargo clippy --all-targets --features canvas,image
 cargo clippy -p simulator
 cargo fmt --check
 cargo run -p simulator                       # SDL desktop demo (needs SDL2)
+cargo run -p simulator --bin round           # the round 240x240 UI, mouse as touch
+cargo test -p round-app                      # drives the round UI with touch events
+(cd examples/esp32-2424s012 && cargo build --release)  # ESP32-2424S012 firmware
 cargo run -p fontgen                         # regenerate src/text/fonts/*.egf
 cargo check --target riscv32imc-unknown-none-elf --features canvas,image
 cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 ```
 
 Examples and `tools/fontgen` are not default workspace members: build them
-with `-p`. The bundled fonts are Fira Sans (SIL OFL 1.1); keep `OFL.txt` next
+with `-p`. Board firmware (`examples/esp32-2424s012`) is a standalone crate
+excluded from the workspace (ADR 0016): build it from its own directory. The bundled fonts are Fira Sans (SIL OFL 1.1); keep `OFL.txt` next
 to the TTFs and the generated `.egf` files.
 `riscv-smoke` only builds for `riscv32imc-unknown-none-elf`.
 
@@ -108,3 +112,4 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0013](docs/adr/0013-antialiased-geometry.md) | Anti-aliased geometry | Accepted |
 | [0014](docs/adr/0014-antialiased-proportional-default-font.md) | Anti-aliased proportional default font | Accepted |
 | [0015](docs/adr/0015-damage-tracking-with-strip-fingerprints.md) | Damage tracking with strip fingerprints | Accepted |
+| [0016](docs/adr/0016-board-examples-as-standalone-crates.md) | Board examples as standalone crates | Accepted |

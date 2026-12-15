@@ -77,4 +77,7 @@ supersede instead of rewriting accepted ones) and add it to this index.
 |---|---|---|
 | [0001](docs/adr/0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
 | [0002](docs/adr/0002-separate-crate-depending-on-published-iced-nostd-crates.md) | Separate crate depending on the published iced-nostd crates | Accepted |
+| [0003](docs/adr/0003-display-list-with-strip-presentation.md) | Display list with strip presentation | Accepted |
+| [0004](docs/adr/0004-generic-pixel-color-and-alpha-blending.md) | Generic pixel color and alpha blending | Accepted |
+| [0005](docs/adr/0005-integer-coordinates-at-record-time.md) | Integer coordinates at record time | Accepted |
 | [0012](docs/adr/0012-use-conventional-commits.md) | Use Conventional Commits | Accepted |

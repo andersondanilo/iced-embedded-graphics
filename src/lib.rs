@@ -1,13 +1,30 @@
 //! An [`embedded-graphics`] renderer for [iced-nostd], the `no_std` fork of
 //! [iced] for microcontrollers.
 //!
+//! The [`Renderer`] records what widgets draw into a display list and
+//! [presents](Renderer::present) it to any `embedded-graphics`
+//! [`DrawTarget`](embedded_graphics::draw_target::DrawTarget), strip by strip,
+//! through a buffer you provide. A full framebuffer is not needed.
+//!
 //! [`embedded-graphics`]: https://docs.rs/embedded-graphics
 //! [iced-nostd]: https://crates.io/crates/iced_nostd_core
 //! [iced]: https://iced.rs
 #![no_std]
 
-#[allow(unused_extern_crates)]
 extern crate alloc;
+
+mod color;
+mod convert;
+mod primitive;
+mod quad;
+mod raster;
+mod renderer;
+
+#[cfg(test)]
+mod test_display;
+
+pub use color::DisplayColor;
+pub use renderer::Renderer;
 
 pub use embedded_graphics;
 pub use iced_core as core;

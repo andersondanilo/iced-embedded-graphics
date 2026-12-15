@@ -1,0 +1,318 @@
+//! Golden image tests: render widget scenes and compare them with the PNG
+//! snapshots in `tests/snapshots`.
+//!
+//! Run with `BLESS=1` to (re)generate the snapshots; look at them before
+//! committing. On a mismatch, the actual image is written to
+//! `target/golden/<name>.png`.
+use embedded_graphics::pixelcolor::Rgb888;
+use embedded_graphics::prelude::*;
+use embedded_graphics_simulator::{OutputSettingsBuilder, SimulatorDisplay};
+use iced_embedded_graphics::Renderer;
+use iced_embedded_graphics::core::renderer::Style;
+use iced_embedded_graphics::core::text::Alignment;
+use iced_embedded_graphics::core::time::Instant;
+use iced_embedded_graphics::core::{
+    Color, Element, Event, Font, Length, Point as IPoint, Radians, Rectangle,
+    Size as ISize, alignment, clipboard, font, mouse, window,
+};
+use iced_embedded_graphics::runtime::UserInterface;
+use iced_embedded_graphics::runtime::user_interface::Cache;
+use iced_embedded_graphics::widget::canvas::{
+    self, Frame, Geometry, LineDash, Path, Stroke, path::Arc,
+};
+use iced_embedded_graphics::widget::{
+    Theme, button, checkbox, column, container, pick_list, progress_bar, radio,
+    rich_text, row, scrollable, slider, span, text, text_input, toggler,
+};
+
+use std::path::PathBuf;
+
+type R = Renderer<Rgb888>;
+
+#[derive(Debug, Clone)]
+enum Message {
+    Nop,
+}
+
+/// Lays out, updates (with a redraw request, so widgets compute their
+/// status) and draws a view, then presents it in strips.
+fn render(
+    view: Element<'_, Message, Theme, R>,
+    theme: &Theme,
+    width: u32,
+    height: u32,
+) -> SimulatorDisplay<Rgb888> {
+    let mut renderer = R::new();
+    let mut interface = UserInterface::build(
+        view,
+        ISize::new(width as f32, height as f32),
+        Cache::default(),
+        &mut renderer,
+    );
+
+    let mut messages = Vec::new();
+    let _ = interface.update(
+        &[Event::Window(window::Event::RedrawRequested(Instant::ZERO))],
+        mouse::Cursor::Unavailable,
+        &mut renderer,
+        &mut clipboard::Null,
+        &mut messages,
+    );
+
+    let palette = theme.palette();
+    interface.draw(
+        &mut renderer,
+        theme,
+        &Style {
+            text_color: palette.text,
+        },
+        mouse::Cursor::Unavailable,
+    );
+
+    let mut display = SimulatorDisplay::new(Size::new(width, height));
+    // 16 rows per strip, like a small embedded strip buffer.
+    let mut buffer = vec![Rgb888::BLACK; width as usize * 16];
+    renderer
+        .present(&mut display, &mut buffer, palette.background)
+        .unwrap();
+
+    display
+}
+
+fn assert_snapshot(name: &str, display: &SimulatorDisplay<Rgb888>) {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let expected = root.join("tests/snapshots").join(format!("{name}.png"));
+    let settings = OutputSettingsBuilder::new().build();
+
+    if std::env::var_os("BLESS").is_some() || !expected.exists() {
+        std::fs::create_dir_all(expected.parent().unwrap()).unwrap();
+        display
+            .to_rgb_output_image(&settings)
+            .save_png(&expected)
+            .unwrap();
+        return;
+    }
+
+    let reference = SimulatorDisplay::<Rgb888>::load_png(&expected).unwrap();
+
+    if reference.diff(display).is_some() {
+        let actual = root.join("target/golden").join(format!("{name}.png"));
+        std::fs::create_dir_all(actual.parent().unwrap()).unwrap();
+        display
+            .to_rgb_output_image(&settings)
+            .save_png(&actual)
+            .unwrap();
+
+        panic!(
+            "{name} differs from {}; actual image written to {}",
+            expected.display(),
+            actual.display()
+        );
+    }
+}
+
+fn widgets<'a>() -> Element<'a, Message, Theme, R> {
+    column![
+        text("Widgets").size(20),
+        row![
+            button("OK").on_press(Message::Nop),
+            button("Off"),
+            checkbox(true).label("On").on_toggle(|_| Message::Nop),
+            checkbox(false).label("Off").on_toggle(|_| Message::Nop),
+        ]
+        .spacing(6)
+        .align_y(alignment::Vertical::Center),
+        row![
+            radio("A", 1, Some(1), |_| Message::Nop),
+            radio("B", 2, Some(1), |_| Message::Nop),
+            toggler(true).on_toggle(|_| Message::Nop),
+            toggler(false).on_toggle(|_| Message::Nop),
+        ]
+        .spacing(8)
+        .align_y(alignment::Vertical::Center),
+        slider(0.0..=100.0, 30.0, |_| Message::Nop),
+        progress_bar(0.0..=100.0, 70.0),
+        text_input("Placeholder", "").on_input(|_| Message::Nop),
+        text_input("", "Hello").on_input(|_| Message::Nop),
+        pick_list(["One", "Two"], Some("One"), |_| Message::Nop),
+    ]
+    .spacing(6)
+    .padding(6)
+    .into()
+}
+
+#[test]
+fn widgets_dark() {
+    assert_snapshot("widgets_dark", &render(widgets(), &Theme::Dark, 240, 260));
+}
+
+#[test]
+fn widgets_light() {
+    assert_snapshot(
+        "widgets_light",
+        &render(widgets(), &Theme::Light, 240, 260),
+    );
+}
+
+#[test]
+fn text_layout() {
+    let view = column![
+        text("Word wrapping keeps words together on small screens.").size(13),
+        text("Centered\ntext").size(16).width(Length::Fill).center(),
+        text("Right").width(Length::Fill).align_x(Alignment::Right),
+        text("Bold heading").size(16).font(Font {
+            weight: font::Weight::Bold,
+            ..Font::DEFAULT
+        }),
+        rich_text([
+            span::<(), Font>("rich "),
+            span("red").color(Color::from_rgb8(255, 80, 80)),
+            span(" and "),
+            span("underlined").underline(true),
+            span(" text, °C ñ é"),
+        ])
+        .size(13),
+        text("tiny 6x10 font").size(10),
+        text("big 10x20").size(24),
+    ]
+    .spacing(4)
+    .padding(4);
+
+    assert_snapshot(
+        "text_layout",
+        &render(view.into(), &Theme::Dark, 200, 220),
+    );
+}
+
+#[test]
+fn scrollable_clips_and_translates() {
+    let content = column((0..12).map(|i| {
+        container(text(format!("Row {i}")))
+            .padding(2)
+            .width(Length::Fill)
+            .into()
+    }));
+
+    let view = container(scrollable(content).height(80))
+        .padding(10)
+        .style(container::bordered_box);
+
+    assert_snapshot(
+        "scrollable",
+        &render(view.into(), &Theme::Light, 140, 100),
+    );
+}
+
+struct Gauge {
+    value: f32,
+}
+
+impl canvas::Program<Message, Theme, R> for Gauge {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &R,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry<R>> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let center = frame.center();
+        let radius = frame.height().min(frame.width()) / 2.0 - 6.0;
+        let pi = std::f32::consts::PI;
+
+        frame.fill(
+            &Path::circle(center, radius - 10.0),
+            Color::from_rgb8(30, 60, 120),
+        );
+
+        frame.stroke(
+            &Path::new(|p| {
+                p.arc(Arc {
+                    center,
+                    radius,
+                    start_angle: Radians(pi * 0.75),
+                    end_angle: Radians(pi * 2.25),
+                });
+            }),
+            Stroke::default()
+                .with_color(Color::from_rgb8(90, 90, 90))
+                .with_width(6.0),
+        );
+
+        frame.stroke(
+            &Path::new(|p| {
+                p.arc(Arc {
+                    center,
+                    radius,
+                    start_angle: Radians(pi * 0.75),
+                    end_angle: Radians(pi * (0.75 + 1.5 * self.value)),
+                });
+            }),
+            Stroke::default()
+                .with_color(Color::from_rgb8(255, 160, 0))
+                .with_width(6.0)
+                .with_line_cap(canvas::LineCap::Round),
+        );
+
+        frame.with_save(|frame| {
+            frame.translate(center - IPoint::ORIGIN);
+            frame.rotate(Radians(pi * (0.75 + 1.5 * self.value)));
+            frame.fill(
+                &Path::new(|p| {
+                    p.move_to(IPoint::new(0.0, -3.0));
+                    p.line_to(IPoint::new(radius - 14.0, 0.0));
+                    p.line_to(IPoint::new(0.0, 3.0));
+                    p.close();
+                }),
+                Color::WHITE,
+            );
+        });
+
+        frame.stroke(
+            &Path::line(
+                IPoint::new(4.0, frame.height() - 4.0),
+                IPoint::new(frame.width() - 4.0, frame.height() - 4.0),
+            ),
+            Stroke {
+                line_dash: LineDash {
+                    segments: &[6.0, 4.0],
+                    offset: 0,
+                },
+                ..Stroke::default().with_color(Color::WHITE).with_width(2.0)
+            },
+        );
+
+        frame.fill_rectangle(
+            IPoint::new(4.0, 4.0),
+            ISize::new(30.0, 20.0),
+            Color::from_rgba(1.0, 0.0, 0.0, 0.5),
+        );
+
+        frame.fill_text(canvas::Text {
+            content: format!("{:.0}%", self.value * 100.0),
+            position: center,
+            color: Color::WHITE,
+            size: 16.0.into(),
+            align_x: Alignment::Center,
+            align_y: alignment::Vertical::Center,
+            ..canvas::Text::default()
+        });
+
+        vec![frame.into_geometry()]
+    }
+}
+
+#[test]
+fn canvas_gauge() {
+    let view = canvas::Canvas::new(Gauge { value: 0.6 })
+        .width(Length::Fill)
+        .height(Length::Fill);
+
+    assert_snapshot(
+        "canvas_gauge",
+        &render(view.into(), &Theme::Dark, 160, 140),
+    );
+}

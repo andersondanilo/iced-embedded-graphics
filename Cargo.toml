@@ -37,6 +37,10 @@ tinyqoi = { workspace = true, optional = true }
 [dev-dependencies]
 embedded-graphics-simulator.workspace = true
 
+[[test]]
+name = "golden"
+required-features = ["canvas"]
+
 [workspace]
 resolver = "3"
 members = ["."]

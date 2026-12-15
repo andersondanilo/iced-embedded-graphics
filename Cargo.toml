@@ -43,7 +43,13 @@ required-features = ["canvas"]
 
 [workspace]
 resolver = "3"
-members = [".", "examples/simulator", "examples/riscv-smoke", "tools/fontgen"]
+members = [
+    ".",
+    "examples/simulator",
+    "examples/riscv-smoke",
+    "examples/round-app",
+    "tools/fontgen",
+]
 # `riscv-smoke` is a bare-metal binary: build it with
 # `--target riscv32imc-unknown-none-elf`
 default-members = ["."]

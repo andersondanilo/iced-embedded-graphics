@@ -12,3 +12,4 @@ workspace = true
 iced_embedded_graphics = { path = "../..", features = ["canvas", "std"] }
 embedded-graphics.workspace = true
 embedded-graphics-simulator = { workspace = true, features = ["with-sdl"] }
+round-app = { path = "../round-app" }

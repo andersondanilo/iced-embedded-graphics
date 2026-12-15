@@ -1,0 +1,18 @@
+[package]
+name = "round-app"
+description = "A thermostat UI for 240x240 round displays, shared by the simulator and the ESP32-2424S012 firmware"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+iced_embedded_graphics = { path = "../..", features = ["canvas"] }
+embedded-graphics.workspace = true
+libm.workspace = true
+
+[dev-dependencies]
+iced_embedded_graphics = { path = "../..", features = ["canvas", "std"] }
+embedded-graphics-simulator.workspace = true

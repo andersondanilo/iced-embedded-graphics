@@ -475,6 +475,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "round-app"
+version = "0.0.0"
+dependencies = [
+ "embedded-graphics",
+ "embedded-graphics-simulator",
+ "iced_embedded_graphics",
+ "libm",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -516,6 +526,7 @@ dependencies = [
  "embedded-graphics",
  "embedded-graphics-simulator",
  "iced_embedded_graphics",
+ "round-app",
 ]
 
 [[package]]

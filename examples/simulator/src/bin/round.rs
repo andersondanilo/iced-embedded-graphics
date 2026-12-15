@@ -3,6 +3,7 @@
 //!
 //! ```sh
 //! cargo run -p simulator --bin round
+//! cargo run -p simulator --bin round -- --scale 1   # real size
 //! ```
 //!
 //! The mouse acts as a finger (press, drag, release), the screen is
@@ -27,7 +28,7 @@ fn main() {
     let mut display = SimulatorDisplay::<Rgb565>::new(Size::new(SIZE, SIZE));
     let mut window = Window::new(
         "ESP32-2424S012 (GC9A01 240×240)",
-        &OutputSettingsBuilder::new().scale(2).build(),
+        &OutputSettingsBuilder::new().scale(scale()).build(),
     );
 
     let mut renderer = R::new();
@@ -96,6 +97,23 @@ fn main() {
 
         std::thread::sleep(std::time::Duration::from_millis(16));
     }
+}
+
+/// The window scale from `--scale N` (2 by default).
+fn scale() -> u32 {
+    let mut args = std::env::args().skip(1);
+
+    while let Some(arg) = args.next() {
+        if arg == "--scale" {
+            return args
+                .next()
+                .and_then(|value| value.parse().ok())
+                .filter(|scale| *scale > 0)
+                .expect("--scale expects a positive integer");
+        }
+    }
+
+    2
 }
 
 /// Hides the pixels outside the circle, which the round panel does not

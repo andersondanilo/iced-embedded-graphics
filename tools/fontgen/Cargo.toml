@@ -1,0 +1,12 @@
+[package]
+name = "fontgen"
+description = "Generates the anti-aliased bitmap fonts (EGF) bundled with iced_embedded_graphics"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fontdue = "0.9"

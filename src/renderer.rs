@@ -335,6 +335,44 @@ mod tests {
     }
 
     #[test]
+    fn rounded_quads_with_borders() {
+        let mut renderer = Renderer::<Rgb888>::new();
+        renderer.reset(rect(0.0, 0.0, 12.0, 8.0));
+        renderer.fill_quad(
+            renderer::Quad {
+                bounds: rect(0.0, 0.0, 12.0, 8.0),
+                border: Border {
+                    color: Color::WHITE,
+                    width: 1.0,
+                    radius: 3.0.into(),
+                },
+                ..renderer::Quad::default()
+            },
+            Color::TRANSPARENT,
+        );
+
+        let mut display = TestDisplay::new(12, 8);
+        let mut buffer = [Rgb888::BLACK; 12 * 8];
+        renderer
+            .present(&mut display, &mut buffer, Color::BLACK)
+            .unwrap();
+
+        assert_eq!(
+            display.ascii(),
+            "\
+.##########.
+##........##
+#..........#
+#..........#
+#..........#
+#..........#
+##........##
+.##########.
+"
+        );
+    }
+
+    #[test]
     fn strips_match_a_full_buffer() {
         let renderer = scene();
 

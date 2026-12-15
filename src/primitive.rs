@@ -25,7 +25,6 @@ pub(crate) enum Primitive<C> {
 pub(crate) struct Quad<C> {
     pub rect: Rectangle,
     /// Top left, top right, bottom right and bottom left radii.
-    #[allow(dead_code)] // drawn in the next iteration
     pub radii: [u32; 4],
     pub fill: Option<Paint<C>>,
     pub border: Option<(u32, Paint<C>)>,

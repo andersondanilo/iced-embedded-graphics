@@ -91,6 +91,7 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
     }
 
     /// Returns the pixels of the surface, row by row.
+    #[cfg(test)]
     pub fn pixels(&self) -> &[C] {
         let len = (self.area.size.width * self.area.size.height) as usize;
 

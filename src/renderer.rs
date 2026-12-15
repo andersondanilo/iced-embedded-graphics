@@ -1,6 +1,7 @@
 //! The [`Renderer`].
 use crate::color::{DisplayColor, Paint, opaque};
 use crate::convert::{self, intersect, is_empty};
+use crate::damage;
 use crate::primitive::{Item, Primitive, Quad};
 use crate::raster::{self, Surface};
 
@@ -34,13 +35,23 @@ pub struct Renderer<C, F = DefaultFonts> {
     pub(crate) default_font: Font,
     pub(crate) default_size: Pixels,
     pub(crate) antialiasing: bool,
+    damage: Option<Damage>,
+    hashes: Vec<u64>,
     _fonts: PhantomData<fn() -> F>,
+}
+
+/// What was presented last by [`Renderer::present_damaged`].
+#[derive(Debug, Clone, PartialEq)]
+struct Damage {
+    area: Rectangle,
+    rows: u32,
+    hashes: Vec<u64>,
 }
 
 impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
     /// Creates a new, empty [`Renderer`].
     ///
-    /// The default text size is 16 (the 9×15 font with [`DefaultFonts`]).
+    /// The default text size is 16 (Fira Sans 16 px with [`DefaultFonts`]).
     pub fn new() -> Self {
         Self {
             items: Vec::new(),
@@ -50,6 +61,8 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             default_font: Font::DEFAULT,
             default_size: Pixels(16.0),
             antialiasing: true,
+            damage: None,
+            hashes: Vec::new(),
             _fonts: PhantomData,
         }
     }
@@ -102,44 +115,128 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
     where
         D: DrawTarget<Color = C>,
     {
-        let area = target.bounding_box();
-
-        if is_empty(&area) {
+        let Some((area, rows)) = strips(target, buffer) else {
             return Ok(());
-        }
-
-        let width = area.size.width as usize;
-        let rows = buffer.len() / width;
-
-        assert!(rows > 0, "the strip buffer must hold at least one row");
-
-        let rows = (rows as u32).min(area.size.height);
+        };
         let background = opaque(background);
-        let bottom = area.top_left.y + area.size.height as i32;
-        let mut y = area.top_left.y;
 
-        while y < bottom {
-            let height = rows.min((bottom - y) as u32);
-            let strip = Rectangle::new(
-                Point::new(area.top_left.x, y),
-                Size::new(area.size.width, height),
-            );
-
-            let mut surface = Surface::new(buffer, strip);
-            surface.clear_all(background);
-
-            for item in &self.items {
-                if !is_empty(&intersect(&item.clip, &strip)) {
-                    raster::draw(item, &mut surface);
-                }
-            }
-
-            target.fill_contiguous(&strip, surface.pixels().iter().copied())?;
-
-            y += height as i32;
+        for strip in strip_areas(area, rows) {
+            let pixels = self.draw_strip(strip, buffer, background);
+            target.fill_contiguous(&strip, pixels.iter().copied())?;
         }
 
         Ok(())
+    }
+
+    /// Draws only the strips that changed since the last call, and returns
+    /// how many strips were sent to `target`.
+    ///
+    /// Strips are the same as in [`Renderer::present`]. For every strip the
+    /// renderer keeps a fingerprint of the primitives that touch it (and of
+    /// the background); a strip is rasterized and sent only when its
+    /// fingerprint differs from the previous call (ADR 0015). The first call,
+    /// or any call after the target size, strip height or background change,
+    /// sends everything.
+    ///
+    /// The target must still hold what the previous call sent. Call
+    /// [`Renderer::invalidate`] if something else drew on it.
+    ///
+    /// # Panics
+    /// If `buffer` cannot hold a single row of the target.
+    pub fn present_damaged<D>(
+        &mut self,
+        target: &mut D,
+        buffer: &mut [C],
+        background: Color,
+    ) -> Result<usize, D::Error>
+    where
+        D: DrawTarget<Color = C>,
+    {
+        let Some((area, rows)) = strips(target, buffer) else {
+            return Ok(0);
+        };
+        let background = opaque(background);
+        let count = area.size.height.div_ceil(rows) as usize;
+
+        let mut hashes = core::mem::take(&mut self.hashes);
+        hashes.clear();
+        hashes.resize(count, damage::seed(background));
+
+        let top = area.top_left.y;
+        let bottom = top + area.size.height as i32;
+
+        for item in &self.items {
+            let y0 = item.clip.top_left.y.max(top);
+            let y1 = (item.clip.top_left.y + item.clip.size.height as i32)
+                .min(bottom);
+
+            if y0 >= y1 {
+                continue;
+            }
+
+            let fingerprint = damage::fingerprint(item);
+            let first = ((y0 - top) as u32 / rows) as usize;
+            let last = ((y1 - 1 - top) as u32 / rows) as usize;
+
+            for hash in &mut hashes[first..=last] {
+                *hash = damage::mix(*hash, fingerprint);
+            }
+        }
+
+        let previous = match self.damage.take() {
+            Some(damage) if damage.area == area && damage.rows == rows => {
+                Some(damage.hashes)
+            }
+            _ => None,
+        };
+
+        let mut sent = 0;
+
+        for (index, strip) in strip_areas(area, rows).enumerate() {
+            if previous
+                .as_ref()
+                .is_some_and(|previous| previous[index] == hashes[index])
+            {
+                continue;
+            }
+
+            let pixels = self.draw_strip(strip, buffer, background);
+            target.fill_contiguous(&strip, pixels.iter().copied())?;
+            sent += 1;
+        }
+
+        self.hashes = previous.unwrap_or_default();
+        self.damage = Some(Damage { area, rows, hashes });
+
+        Ok(sent)
+    }
+
+    /// Forgets what was presented, so the next
+    /// [`Renderer::present_damaged`] sends every strip.
+    pub fn invalidate(&mut self) {
+        self.damage = None;
+    }
+
+    /// Clears `strip` with the background, draws the primitives that touch
+    /// it into `buffer`, and returns its pixels.
+    fn draw_strip<'a>(
+        &self,
+        strip: Rectangle,
+        buffer: &'a mut [C],
+        background: C,
+    ) -> &'a [C] {
+        let len = (strip.size.width * strip.size.height) as usize;
+        let mut surface = Surface::new(&mut buffer[..len], strip);
+        surface.clear_all(background);
+
+        for item in &self.items {
+            if !is_empty(&intersect(&item.clip, &strip)) {
+                raster::draw(item, &mut surface);
+            }
+        }
+
+        drop(surface);
+        &buffer[..len]
     }
 
     /// Returns the current clip rectangle.
@@ -176,6 +273,39 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             });
         }
     }
+}
+
+/// Returns the area of the target and the height of the strips that fit in
+/// `buffer`, or `None` if the target is empty.
+fn strips<C, D: DrawTarget<Color = C>>(
+    target: &D,
+    buffer: &[C],
+) -> Option<(Rectangle, u32)> {
+    let area = target.bounding_box();
+
+    if is_empty(&area) {
+        return None;
+    }
+
+    let rows = buffer.len() / area.size.width as usize;
+
+    assert!(rows > 0, "the strip buffer must hold at least one row");
+
+    Some((area, (rows as u32).min(area.size.height)))
+}
+
+/// The strips of `rows` rows covering `area`, from top to bottom.
+fn strip_areas(area: Rectangle, rows: u32) -> impl Iterator<Item = Rectangle> {
+    let bottom = area.top_left.y + area.size.height as i32;
+
+    (area.top_left.y..bottom)
+        .step_by(rows as usize)
+        .map(move |y| {
+            Rectangle::new(
+                Point::new(area.top_left.x, y),
+                Size::new(area.size.width, rows.min((bottom - y) as u32)),
+            )
+        })
 }
 
 impl<C, F> fmt::Debug for Renderer<C, F> {
@@ -495,6 +625,76 @@ mod tests {
         for rows in 1..12 {
             assert_eq!(present(&renderer, rows), full, "{rows} rows per strip");
         }
+    }
+
+    /// A 12×12 scene: two quads, the second one at `y`.
+    fn damage_scene(renderer: &mut Renderer<Rgb888>, y: f32) {
+        renderer.reset(rect(0.0, 0.0, 12.0, 12.0));
+        renderer.fill_quad(
+            renderer::Quad {
+                bounds: rect(1.0, 1.0, 4.0, 2.0),
+                ..renderer::Quad::default()
+            },
+            Color::WHITE,
+        );
+        renderer.fill_quad(
+            renderer::Quad {
+                bounds: rect(6.0, y, 4.0, 2.0),
+                border: Border {
+                    radius: 1.0.into(),
+                    ..Border::default()
+                },
+                ..renderer::Quad::default()
+            },
+            Color::from_rgb8(255, 0, 0),
+        );
+    }
+
+    #[test]
+    fn damaged_strips_only() {
+        let mut renderer = Renderer::<Rgb888>::new();
+        let mut display = TestDisplay::new(12, 12);
+        // 3 rows per strip: 4 strips.
+        let mut buffer = [Rgb888::BLACK; 12 * 3];
+
+        damage_scene(&mut renderer, 6.0);
+        let sent = renderer
+            .present_damaged(&mut display, &mut buffer, Color::BLACK)
+            .unwrap();
+        assert_eq!(sent, 4);
+
+        // Nothing changed.
+        damage_scene(&mut renderer, 6.0);
+        let sent = renderer
+            .present_damaged(&mut display, &mut buffer, Color::BLACK)
+            .unwrap();
+        assert_eq!(sent, 0);
+
+        // The red quad moves from rows 6..8 (strip 2) to rows 8..10
+        // (strips 2 and 3).
+        damage_scene(&mut renderer, 8.0);
+        let sent = renderer
+            .present_damaged(&mut display, &mut buffer, Color::BLACK)
+            .unwrap();
+        assert_eq!(sent, 2);
+
+        let mut full = TestDisplay::new(12, 12);
+        renderer
+            .present(&mut full, &mut buffer, Color::BLACK)
+            .unwrap();
+        assert_eq!(display.pixels, full.pixels);
+
+        // A new background repaints everything, and so does invalidate.
+        let sent = renderer
+            .present_damaged(&mut display, &mut buffer, Color::WHITE)
+            .unwrap();
+        assert_eq!(sent, 4);
+
+        renderer.invalidate();
+        let sent = renderer
+            .present_damaged(&mut display, &mut buffer, Color::WHITE)
+            .unwrap();
+        assert_eq!(sent, 4);
     }
 
     #[test]

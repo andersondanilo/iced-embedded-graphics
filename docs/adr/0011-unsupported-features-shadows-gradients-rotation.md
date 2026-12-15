@@ -5,7 +5,8 @@ Date: 2026-12-15
 ## Status
 
 Accepted. The anti-aliasing item is superseded by
-[ADR 0013](0013-antialiased-geometry.md).
+[ADR 0013](0013-antialiased-geometry.md), and the damage tracking item by
+[ADR 0015](0015-damage-tracking-with-strip-fingerprints.md).
 
 ## Context
 

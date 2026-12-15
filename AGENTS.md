@@ -103,7 +103,8 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0008](docs/adr/0008-no-text-editor-in-v1.md) | No text editor in the first version | Accepted |
 | [0009](docs/adr/0009-canvas-via-lyon-flattening-and-scanline-fill.md) | Canvas via lyon flattening and scanline fill | Accepted, amended by 0013 |
 | [0010](docs/adr/0010-image-formats-raw-bmp-qoi.md) | Image formats: raw, BMP and QOI | Accepted |
-| [0011](docs/adr/0011-unsupported-features-shadows-gradients-rotation.md) | Unsupported features: shadows, gradients, rotation, anti-aliasing, damage tracking | Accepted, anti-aliasing superseded by 0013 |
+| [0011](docs/adr/0011-unsupported-features-shadows-gradients-rotation.md) | Unsupported features: shadows, gradients, rotation, anti-aliasing, damage tracking | Accepted, anti-aliasing superseded by 0013, damage tracking by 0015 |
 | [0012](docs/adr/0012-use-conventional-commits.md) | Use Conventional Commits | Accepted |
 | [0013](docs/adr/0013-antialiased-geometry.md) | Anti-aliased geometry | Accepted |
 | [0014](docs/adr/0014-antialiased-proportional-default-font.md) | Anti-aliased proportional default font | Accepted |
+| [0015](docs/adr/0015-damage-tracking-with-strip-fingerprints.md) | Damage tracking with strip fingerprints | Accepted |

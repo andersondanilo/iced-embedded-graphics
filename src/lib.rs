@@ -15,6 +15,7 @@ extern crate alloc;
 
 mod color;
 mod convert;
+mod damage;
 #[cfg(feature = "canvas")]
 pub mod geometry;
 #[cfg(feature = "image")]

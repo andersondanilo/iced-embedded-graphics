@@ -25,6 +25,7 @@ mod quad;
 mod raster;
 mod renderer;
 mod text;
+mod touch;
 
 #[cfg(test)]
 mod test_display;
@@ -34,6 +35,7 @@ pub use renderer::Renderer;
 pub use text::{
     DefaultFonts, Face, FontProvider, GrayFont, ICON_FONT, Paragraph, closest,
 };
+pub use touch::TouchTracker;
 
 /// Fonts bundled with the crate.
 pub mod fonts {

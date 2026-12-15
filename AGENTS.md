@@ -77,8 +77,8 @@ Use **Conventional Commits** (ADR 0012): `type(scope): summary`.
 
 - Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `style`, `revert`.
-- Scopes: `raster`, `quad`, `text`, `canvas`, `image`, `fonts`, `adr`,
-  `examples`, `deps`.
+- Scopes: `raster`, `quad`, `text`, `canvas`, `image`, `fonts`, `input`,
+  `adr`, `examples`, `deps`.
 - Breaking changes: `feat(text)!: ...` and/or a `BREAKING CHANGE:` footer.
 - One logical change per commit; build and tests pass at every commit.
 

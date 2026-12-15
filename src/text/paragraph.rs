@@ -1,28 +1,27 @@
-//! Paragraph layout with monospaced fonts.
-use crate::text::font::{DefaultFonts, FontProvider, advance};
+//! Paragraph layout with bitmap fonts.
+use crate::text::font::{DefaultFonts, Face, FontProvider};
 
 use alloc::rc::Rc;
 use alloc::vec::Vec;
 use core::fmt;
 use core::marker::PhantomData;
-use embedded_graphics::mono_font::MonoFont;
 use iced_core::alignment;
 use iced_core::text::{
     self, Alignment, Difference, Hit, LineHeight, Shaping, Span, Text, Wrapping,
 };
 use iced_core::{Color, Font, Pixels, Point, Rectangle, Size};
 
-/// A paragraph laid out with a monospaced [`MonoFont`].
+/// A paragraph laid out with a bitmap [`Face`].
 ///
-/// Every glyph has the same advance, so layout is a matter of counting
-/// characters: lines are split at `\n` and wrapped to the available width
-/// according to the [`Wrapping`] strategy.
+/// Glyphs have whole-pixel advances (no kerning or shaping): lines are split
+/// at `\n` and wrapped to the available width according to the [`Wrapping`]
+/// strategy.
 pub struct Paragraph<F = DefaultFonts> {
     content: Rc<str>,
     spans: Vec<SpanStyle>,
     lines: Vec<Line>,
     font: Font,
-    mono: &'static MonoFont<'static>,
+    face: Face,
     size: Pixels,
     line_height: LineHeight,
     align_x: Alignment,
@@ -55,6 +54,8 @@ pub(crate) struct Line {
     pub chars: usize,
     /// Characters in the line, without trailing whitespace.
     pub visible: usize,
+    /// Width of the line without trailing whitespace, in pixels.
+    pub width: f32,
     /// Horizontal offset from alignment, in pixels.
     pub x: f32,
     /// Index of the hard (`\n` separated) line this visual line belongs to.
@@ -75,8 +76,8 @@ impl<F: FontProvider> Paragraph<F> {
         &self.content
     }
 
-    pub(crate) fn mono(&self) -> &'static MonoFont<'static> {
-        self.mono
+    pub(crate) fn face(&self) -> Face {
+        self.face
     }
 
     pub(crate) fn lines(&self) -> &[Line] {
@@ -92,8 +93,29 @@ impl<F: FontProvider> Paragraph<F> {
         self.line_height.to_absolute(self.size).0
     }
 
-    fn advance(&self) -> f32 {
-        advance(self.mono) as f32
+    /// The width of `text`, in pixels.
+    fn width(&self, text: &str) -> f32 {
+        self.face.width(text) as f32
+    }
+
+    /// The column (character index in `line`) closest to `x`, relative to
+    /// the line start.
+    fn column_at(&self, line: &Line, x: f32) -> usize {
+        let mut pen = 0.0;
+
+        for (column, c) in
+            self.content[line.start..line.end].chars().enumerate()
+        {
+            let advance = self.face.advance(c) as f32;
+
+            if x < pen + advance / 2.0 {
+                return column;
+            }
+
+            pen += advance;
+        }
+
+        line.chars
     }
 
     fn new(
@@ -106,7 +128,7 @@ impl<F: FontProvider> Paragraph<F> {
             spans,
             lines: Vec::new(),
             font: text.font,
-            mono: F::resolve(text.font, text.size),
+            face: F::resolve(text.font, text.size),
             size: text.size,
             line_height: text.line_height,
             align_x: text.align_x,
@@ -123,12 +145,7 @@ impl<F: FontProvider> Paragraph<F> {
     }
 
     fn layout(&mut self) {
-        let advance = self.advance();
-        let max_columns = if self.bounds.width.is_finite() {
-            (libm::floorf((self.bounds.width + 0.01) / advance) as usize).max(1)
-        } else {
-            usize::MAX
-        };
+        let max_width = self.bounds.width + 0.01;
 
         self.lines.clear();
 
@@ -139,22 +156,17 @@ impl<F: FontProvider> Paragraph<F> {
         for (hard, raw) in content.split('\n').enumerate() {
             let end = start + raw.strip_suffix('\r').unwrap_or(raw).len();
 
-            self.wrap(start, end, hard, offset, max_columns);
+            self.wrap(start, end, hard, offset, max_width);
 
             offset += raw.chars().count() + 1;
             start += raw.len() + 1;
         }
 
-        let width = self
-            .lines
-            .iter()
-            .map(|line| line.visible)
-            .max()
-            .unwrap_or(0) as f32
-            * advance;
+        let width =
+            self.lines.iter().map(|line| line.width).fold(0.0, f32::max);
 
         for line in &mut self.lines {
-            let line_width = line.visible as f32 * advance;
+            let line_width = line.width;
 
             line.x = match self.align_x {
                 Alignment::Center => libm::floorf((width - line_width) / 2.0),
@@ -176,21 +188,30 @@ impl<F: FontProvider> Paragraph<F> {
         end: usize,
         hard: usize,
         offset: usize,
-        max_columns: usize,
+        max_width: f32,
     ) {
         let content = &self.content;
+        let face = self.face;
         let mut position = start;
         let mut column = 0;
 
         loop {
             let rest = &content[position..end];
-            let cut = match rest.char_indices().nth(max_columns) {
+
+            // The first character that does not fit (never the first one).
+            let mut pen = 0.0;
+            let overflow = rest.char_indices().find(|&(i, c)| {
+                pen += face.advance(c) as f32;
+                i > 0 && pen > max_width
+            });
+
+            let cut = match overflow {
                 Some((cut, _)) if self.wrapping != Wrapping::None => {
                     position + cut
                 }
                 _ => {
                     self.lines.push(line(
-                        content, position, end, hard, column, offset,
+                        face, content, position, end, hard, column, offset,
                     ));
                     return;
                 }
@@ -209,11 +230,10 @@ impl<F: FontProvider> Paragraph<F> {
                 (Wrapping::Glyph, _) => cut,
                 (_, Some(space)) => space,
                 (Wrapping::WordOrGlyph, None) => cut,
-                (_, None) => rest
+                (_, None) => content[cut..end]
                     .char_indices()
-                    .skip(max_columns)
                     .find(|(_, c)| c.is_whitespace())
-                    .map_or(end, |(i, _)| position + i),
+                    .map_or(end, |(i, _)| cut + i),
             };
 
             // Trailing whitespace stays at the end of the line it breaks.
@@ -223,7 +243,8 @@ impl<F: FontProvider> Paragraph<F> {
                 .map(char::len_utf8)
                 .sum::<usize>();
 
-            let visual = line(content, position, next, hard, column, offset);
+            let visual =
+                line(face, content, position, next, hard, column, offset);
             column += visual.chars;
             self.lines.push(visual);
 
@@ -248,6 +269,7 @@ impl<F: FontProvider> Paragraph<F> {
 }
 
 fn line(
+    face: Face,
     content: &str,
     start: usize,
     end: usize,
@@ -257,13 +279,15 @@ fn line(
 ) -> Line {
     let text = &content[start..end];
     let chars = text.chars().count();
-    let visible = text.trim_end().chars().count();
+    let visible_text = text.trim_end();
+    let visible = visible_text.chars().count();
 
     Line {
         start,
         end,
         chars,
         visible,
+        width: face.width(visible_text) as f32,
         x: 0.0,
         hard,
         column,
@@ -361,12 +385,7 @@ impl<F: FontProvider> text::Paragraph for Paragraph<F> {
 
     fn hit_test(&self, point: Point) -> Option<Hit> {
         let line = self.lines.get(self.row_at(point.y))?;
-        let column = libm::roundf((point.x - line.x) / self.advance());
-        let column = if column < 0.0 {
-            0
-        } else {
-            (column as usize).min(line.chars)
-        };
+        let column = self.column_at(line, point.x - line.x);
 
         Some(Hit::CharOffset(line.offset + column))
     }
@@ -377,15 +396,19 @@ impl<F: FontProvider> text::Paragraph for Paragraph<F> {
         }
 
         let line = self.lines.get(self.row_at(point.y))?;
-        let column = libm::floorf((point.x - line.x) / self.advance());
+        let x = point.x - line.x;
 
-        if column < 0.0 || column as usize >= line.visible {
+        if x < 0.0 || x >= line.width {
             return None;
         }
 
+        let mut pen = 0.0;
         let (index, _) = self.content[line.start..line.end]
             .char_indices()
-            .nth(column as usize)?;
+            .find(|&(_, c)| {
+                pen += self.face.advance(c) as f32;
+                x < pen
+            })?;
         let byte = line.start + index;
 
         self.spans
@@ -398,7 +421,6 @@ impl<F: FontProvider> text::Paragraph for Paragraph<F> {
             return Vec::new();
         };
 
-        let advance = self.advance();
         let line_px = self.line_px();
 
         self.lines
@@ -412,15 +434,12 @@ impl<F: FontProvider> text::Paragraph for Paragraph<F> {
                     return None;
                 }
 
-                let before = self.content[line.start..start].chars().count();
-                let count = self.content[start..end].chars().count();
-
                 Some(Rectangle::new(
                     Point::new(
-                        line.x + before as f32 * advance,
+                        line.x + self.width(&self.content[line.start..start]),
                         row as f32 * line_px,
                     ),
-                    Size::new(count as f32 * advance, line_px),
+                    Size::new(self.width(&self.content[start..end]), line_px),
                 ))
             })
             .collect()
@@ -444,8 +463,20 @@ impl<F: FontProvider> text::Paragraph for Paragraph<F> {
             (row, visual) = (r, v);
         }
 
+        // Characters past the end of the line (e.g. trailing spaces of the
+        // last visual line) advance like spaces.
+        let columns = index - visual.column;
+        let text = &self.content[visual.start..visual.end];
+        let inside: f32 = text
+            .chars()
+            .take(columns)
+            .map(|c| self.face.advance(c) as f32)
+            .sum();
+        let beyond = columns.saturating_sub(visual.chars) as f32
+            * self.face.advance(' ') as f32;
+
         Some(Point::new(
-            visual.x + (index - visual.column) as f32 * self.advance(),
+            visual.x + inside + beyond,
             row as f32 * self.line_px(),
         ))
     }
@@ -478,7 +509,7 @@ impl<F> Clone for Paragraph<F> {
             spans: self.spans.clone(),
             lines: self.lines.clone(),
             font: self.font,
-            mono: self.mono,
+            face: self.face,
             size: self.size,
             line_height: self.line_height,
             align_x: self.align_x,
@@ -509,14 +540,14 @@ mod tests {
 
     type P = Paragraph<DefaultFonts>;
 
-    // At size 16, `DefaultFonts` uses the 9x15 font: 9 px per glyph.
+    // At size 16, monospace text uses the 9x15 font: 9 px per glyph.
     fn text(content: &str, width: f32, wrapping: Wrapping) -> P {
         P::with_text(Text {
             content,
             bounds: Size::new(width, f32::INFINITY),
             size: Pixels(16.0),
             line_height: LineHeight::Absolute(Pixels(20.0)),
-            font: Font::DEFAULT,
+            font: Font::MONOSPACE,
             align_x: Alignment::Default,
             align_y: alignment::Vertical::Top,
             shaping: Shaping::Basic,
@@ -610,7 +641,7 @@ mod tests {
             bounds: Size::INFINITE,
             size: Pixels(16.0),
             line_height: LineHeight::default(),
-            font: Font::DEFAULT,
+            font: Font::MONOSPACE,
             align_x: Alignment::Center,
             align_y: alignment::Vertical::Top,
             shaping: Shaping::Basic,
@@ -633,7 +664,7 @@ mod tests {
             bounds: Size::new(4.0 * 9.0, f32::INFINITY),
             size: Pixels(16.0),
             line_height: LineHeight::Absolute(Pixels(20.0)),
-            font: Font::DEFAULT,
+            font: Font::MONOSPACE,
             align_x: Alignment::Default,
             align_y: alignment::Vertical::Top,
             shaping: Shaping::Basic,
@@ -648,6 +679,46 @@ mod tests {
         assert_eq!(
             p.span_bounds(1),
             [Rectangle::new(Point::new(0.0, 20.0), Size::new(18.0, 20.0))]
+        );
+    }
+
+    fn proportional(content: &str, width: f32) -> P {
+        P::with_text(Text {
+            content,
+            bounds: Size::new(width, f32::INFINITY),
+            size: Pixels(16.0),
+            line_height: LineHeight::Absolute(Pixels(20.0)),
+            font: Font::DEFAULT,
+            align_x: Alignment::Default,
+            align_y: alignment::Vertical::Top,
+            shaping: Shaping::Basic,
+            wrapping: Wrapping::Word,
+        })
+    }
+
+    #[test]
+    fn proportional_text_measures_glyph_advances() {
+        let narrow = proportional("iiii", f32::INFINITY);
+        let wide = proportional("WWWW", f32::INFINITY);
+
+        assert!(narrow.min_bounds().width < wide.min_bounds().width / 2.0);
+        assert_eq!(narrow.min_bounds().width, narrow.width("ii") * 2.0);
+    }
+
+    #[test]
+    fn proportional_wrapping_and_positions() {
+        let all = proportional("hello world", f32::INFINITY);
+        let hello = all.width("hello ");
+        let p = proportional("hello world", hello + 1.0);
+
+        assert_eq!(lines(&p), ["hello ", "world"]);
+        assert_eq!(p.grapheme_position(0, 6), Some(Point::new(0.0, 20.0)));
+
+        let x = p.width("wo");
+        assert_eq!(p.grapheme_position(0, 8), Some(Point::new(x, 20.0)));
+        assert_eq!(
+            p.hit_test(Point::new(x + 0.4, 25.0)),
+            Some(Hit::CharOffset(8))
         );
     }
 }

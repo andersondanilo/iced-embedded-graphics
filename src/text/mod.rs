@@ -1,10 +1,12 @@
-//! Text: monospaced fonts, paragraph layout and the iced text renderer.
+//! Text: bitmap fonts, paragraph layout and the iced text renderer.
 mod font;
 mod paragraph;
 
+pub(crate) mod gray;
 pub(crate) mod icons;
 
-pub use font::{DefaultFonts, FontProvider};
+pub use font::{DefaultFonts, Face, FontProvider, closest};
+pub use gray::{GrayFont, fira_sans};
 pub use paragraph::Paragraph;
 
 use crate::color::{DisplayColor, Paint};
@@ -69,9 +71,8 @@ impl<C: DisplayColor, F: FontProvider> text::Renderer for Renderer<C, F> {
         let transformation = self.transformation();
         let origin = position * transformation;
         let clip = convert::rectangle(clip_bounds * transformation);
-        let mono = paragraph.mono();
-        let advance = font::advance(mono) as i32;
-        let glyph_height = mono.character_size.height;
+        let face = paragraph.face();
+        let glyph_height = face.height();
         let line_px = paragraph.line_px();
         let glyph_offset = (line_px - glyph_height as f32) / 2.0;
         let content = paragraph.shared_content();
@@ -86,7 +87,7 @@ impl<C: DisplayColor, F: FontProvider> text::Renderer for Renderer<C, F> {
             if paragraph.spans().is_empty() {
                 if let Some(paint) = default_paint {
                     self.push_run(
-                        content, line.start, line.end, x, glyph_y, mono, paint,
+                        content, line.start, line.end, x, glyph_y, face, paint,
                         false, false, clip,
                     );
                 }
@@ -101,9 +102,8 @@ impl<C: DisplayColor, F: FontProvider> text::Renderer for Renderer<C, F> {
                     continue;
                 }
 
-                let before = content[line.start..start].chars().count() as i32;
-                let count = content[start..end].chars().count() as u32;
-                let span_x = x + before * advance;
+                let span_x = x + face.width(&content[line.start..start]) as i32;
+                let span_width = face.width(&content[start..end]);
 
                 if let Some(highlight) = span.highlight {
                     let fill = Paint::new(match highlight.background {
@@ -112,10 +112,7 @@ impl<C: DisplayColor, F: FontProvider> text::Renderer for Renderer<C, F> {
                     });
                     let rect = Rectangle::new(
                         Point::new(span_x, y),
-                        Size::new(
-                            count * advance as u32,
-                            convert::length(line_px),
-                        ),
+                        Size::new(span_width, convert::length(line_px)),
                     );
 
                     if fill.is_some() {
@@ -142,7 +139,7 @@ impl<C: DisplayColor, F: FontProvider> text::Renderer for Renderer<C, F> {
                         end,
                         span_x,
                         glyph_y,
-                        mono,
+                        face,
                         paint,
                         span.underline,
                         span.strikethrough,
@@ -268,7 +265,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
         end: usize,
         x: i32,
         y: i32,
-        mono: &'static embedded_graphics::mono_font::MonoFont<'static>,
+        face: Face,
         paint: Paint<C>,
         underline: bool,
         strikethrough: bool,
@@ -281,18 +278,16 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             return;
         }
 
-        let count = if underline || strikethrough {
-            text.chars().count()
+        let drawn = if underline || strikethrough {
+            text
         } else {
-            visible.chars().count()
-        } as u32;
+            visible
+        };
 
+        // Glyphs may overhang their advance a little (italics, `j`...).
         let bounds = Rectangle::new(
-            Point::new(x, y),
-            Size::new(
-                count * font::advance(mono),
-                mono.character_size.height + 2,
-            ),
+            Point::new(x - 2, y),
+            Size::new(face.width(drawn) + 4, face.height() + 2),
         );
 
         self.push(
@@ -308,7 +303,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
                         visible.len()
                     }) as u32,
                 origin: Point::new(x, y),
-                font: mono,
+                face,
                 paint,
                 underline,
                 strikethrough,

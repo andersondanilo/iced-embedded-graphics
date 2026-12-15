@@ -172,15 +172,16 @@ fn text_layout() {
             span(" text, °C ñ é"),
         ])
         .size(13),
-        text("tiny 6x10 font").size(10),
-        text("big 10x20").size(24),
+        text("tiny 12 px text").size(10),
+        text("monospace 7x13").font(Font::MONOSPACE).size(13),
+        text("big 24 px").size(24),
     ]
     .spacing(4)
     .padding(4);
 
     assert_snapshot(
         "text_layout",
-        &render(view.into(), &Theme::Dark, 200, 220),
+        &render(view.into(), &Theme::Dark, 200, 250),
     );
 }
 

@@ -4,7 +4,9 @@ Date: 2026-12-15
 
 ## Status
 
-Accepted
+Accepted. Amended by
+[ADR 0014](0014-antialiased-proportional-default-font.md): providers return
+a `Face` and the default font is anti-aliased Fira Sans.
 
 ## Context
 

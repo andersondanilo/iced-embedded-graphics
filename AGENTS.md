@@ -37,11 +37,14 @@ cargo clippy --all-targets --features canvas,image
 cargo clippy -p simulator
 cargo fmt --check
 cargo run -p simulator                       # SDL desktop demo (needs SDL2)
+cargo run -p fontgen                         # regenerate src/text/fonts/*.egf
 cargo check --target riscv32imc-unknown-none-elf --features canvas,image
 cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 ```
 
-Examples are not default workspace members: build them with `-p`.
+Examples and `tools/fontgen` are not default workspace members: build them
+with `-p`. The bundled fonts are Fira Sans (SIL OFL 1.1); keep `OFL.txt` next
+to the TTFs and the generated `.egf` files.
 `riscv-smoke` only builds for `riscv32imc-unknown-none-elf`.
 
 Golden tests drive `UserInterface` directly (build → update with
@@ -69,7 +72,8 @@ Use **Conventional Commits** (ADR 0012): `type(scope): summary`.
 
 - Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `style`, `revert`.
-- Scopes: `raster`, `quad`, `text`, `canvas`, `image`, `adr`, `examples`, `deps`.
+- Scopes: `raster`, `quad`, `text`, `canvas`, `image`, `fonts`, `adr`,
+  `examples`, `deps`.
 - Breaking changes: `feat(text)!: ...` and/or a `BREAKING CHANGE:` footer.
 - One logical change per commit; build and tests pass at every commit.
 
@@ -89,7 +93,7 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0003](docs/adr/0003-display-list-with-strip-presentation.md) | Display list with strip presentation | Accepted |
 | [0004](docs/adr/0004-generic-pixel-color-and-alpha-blending.md) | Generic pixel color and alpha blending | Accepted |
 | [0005](docs/adr/0005-integer-coordinates-at-record-time.md) | Integer coordinates at record time | Accepted |
-| [0006](docs/adr/0006-monofont-text-and-static-font-provider.md) | MonoFont text and a static font provider | Accepted |
+| [0006](docs/adr/0006-monofont-text-and-static-font-provider.md) | MonoFont text and a static font provider | Accepted, amended by 0014 |
 | [0007](docs/adr/0007-vector-icons-instead-of-icon-font.md) | Vector icons instead of an icon font | Accepted, amended by 0013 |
 | [0008](docs/adr/0008-no-text-editor-in-v1.md) | No text editor in the first version | Accepted |
 | [0009](docs/adr/0009-canvas-via-lyon-flattening-and-scanline-fill.md) | Canvas via lyon flattening and scanline fill | Accepted, amended by 0013 |
@@ -97,3 +101,4 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0011](docs/adr/0011-unsupported-features-shadows-gradients-rotation.md) | Unsupported features: shadows, gradients, rotation, anti-aliasing, damage tracking | Accepted, anti-aliasing superseded by 0013 |
 | [0012](docs/adr/0012-use-conventional-commits.md) | Use Conventional Commits | Accepted |
 | [0013](docs/adr/0013-antialiased-geometry.md) | Anti-aliased geometry | Accepted |
+| [0014](docs/adr/0014-antialiased-proportional-default-font.md) | Anti-aliased proportional default font | Accepted |

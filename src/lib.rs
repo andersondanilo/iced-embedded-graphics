@@ -30,7 +30,14 @@ mod test_display;
 
 pub use color::DisplayColor;
 pub use renderer::Renderer;
-pub use text::{DefaultFonts, FontProvider, ICON_FONT, Paragraph};
+pub use text::{
+    DefaultFonts, Face, FontProvider, GrayFont, ICON_FONT, Paragraph, closest,
+};
+
+/// Fonts bundled with the crate.
+pub mod fonts {
+    pub use crate::text::fira_sans;
+}
 
 pub use embedded_graphics;
 pub use iced_core as core;

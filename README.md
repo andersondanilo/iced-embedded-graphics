@@ -25,17 +25,19 @@ with any `embedded-graphics` `DrawTarget`.
   get smooth edges with integer-only coverage math. Turn it off with
   `Renderer::with_antialiasing(false)`, e.g. for monochrome displays.
 - **Quads**: rounded corners and borders.
-- **Text**: `MonoFont` bitmap fonts (Latin-1 by default) chosen by size and
-  weight through a type-level `FontProvider`; word/glyph wrapping, alignment,
-  hit testing (`text_input` works), rich text spans.
+- **Text**: anti-aliased, proportional **Fira Sans** by default (4-bit
+  glyphs pre-rendered by `tools/fontgen`, read from flash), monospaced
+  `MonoFont`s for `Font::MONOSPACE`, chosen through a type-level
+  `FontProvider`; word/glyph wrapping, alignment, hit testing (`text_input`
+  works), rich text spans.
 - **Icons**: checkbox, pick list and scrollbar icons drawn as vector shapes.
 - **`canvas`** feature: fills, strokes, dashes, transforms and text, with
   cached geometry (`Rc`).
 - **`image`** feature: raw pixels (`Rgb565`, `Rgb888`, `Gray8`, 1-bit...),
   RGBA, BMP and QOI, sampled from flash while drawing (no decoded copies).
 
-Not supported yet: shadows, real gradients (averaged), anti-aliased text
-(bitmap fonts), rotated images/text, `text_editor` and damage tracking. See
+Not supported yet: shadows, real gradients (averaged), kerning, rotated
+images/text, `text_editor` and damage tracking. See
 [ADR 0011](docs/adr/0011-unsupported-features-shadows-gradients-rotation.md).
 
 ## Usage
@@ -102,21 +104,33 @@ loop {
 
 ### Custom fonts
 
+Pick other bundled sizes, or your own EGF fonts generated with
+`tools/fontgen`, with a `FontProvider`:
+
 ```rust,ignore
-use embedded_graphics::mono_font::{MonoFont, ascii};
-use iced_embedded_graphics::{FontProvider, Renderer};
+use iced_embedded_graphics::fonts::fira_sans;
+use iced_embedded_graphics::{Face, FontProvider, GrayFont, Renderer, closest};
 use iced_embedded_graphics::core::{Font, Pixels};
+
+static MY_ICONS: GrayFont = GrayFont::new(include_bytes!("my-icons-24.egf"));
 
 struct MyFonts;
 
 impl FontProvider for MyFonts {
-    fn resolve(_font: Font, size: Pixels) -> &'static MonoFont<'static> {
-        if size.0 >= 18.0 { &ascii::FONT_10X20 } else { &ascii::FONT_6X10 }
+    fn resolve(font: Font, size: Pixels) -> Face {
+        if font == Font::with_name("icons") {
+            return Face::Gray(&MY_ICONS);
+        }
+
+        // Only these sizes are linked into the binary.
+        Face::Gray(closest(&[&fira_sans::REGULAR_16, &fira_sans::REGULAR_32], size))
     }
 }
 
 type R = Renderer<embedded_graphics::pixelcolor::Rgb565, MyFonts>;
 ```
+
+`embedded-graphics` `MonoFont`s work too: `Face::Mono(&FONT_6X10)`.
 
 ## Examples
 
@@ -126,7 +140,8 @@ cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 ```
 
 The bare-metal smoke binary links a full demo (text, icons, canvas, image) at
-about **121 KB `.text` + 58 KB `.rodata`** in release.
+about **122 KB `.text` + 174 KB `.rodata`** in release (≈120 KB of that is
+the default anti-aliased fonts).
 
 ## Development
 
@@ -135,4 +150,5 @@ See [AGENTS.md](AGENTS.md) for commands and conventions, and
 
 ## License
 
-MIT, like iced.
+MIT, like iced. The bundled Fira Sans fonts are under the SIL Open Font
+License 1.1 (`src/text/fonts/OFL.txt`).

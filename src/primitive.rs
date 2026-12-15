@@ -3,7 +3,6 @@ use crate::color::Paint;
 
 use alloc::rc::Rc;
 use embedded_graphics::geometry::Point;
-use embedded_graphics::mono_font::MonoFont;
 use embedded_graphics::primitives::Rectangle;
 
 /// A recorded primitive with its clip rectangle, in screen pixels.
@@ -51,7 +50,7 @@ pub(crate) struct TextRun<C> {
     pub end: u32,
     /// The top left corner of the first glyph.
     pub origin: Point,
-    pub font: &'static MonoFont<'static>,
+    pub face: crate::text::Face,
     pub paint: Paint<C>,
     pub underline: bool,
     pub strikethrough: bool,

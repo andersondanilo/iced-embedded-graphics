@@ -19,12 +19,14 @@ mod primitive;
 mod quad;
 mod raster;
 mod renderer;
+mod text;
 
 #[cfg(test)]
 mod test_display;
 
 pub use color::DisplayColor;
 pub use renderer::Renderer;
+pub use text::{DefaultFonts, FontProvider, ICON_FONT, Paragraph};
 
 pub use embedded_graphics;
 pub use iced_core as core;

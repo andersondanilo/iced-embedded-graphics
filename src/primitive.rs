@@ -1,6 +1,9 @@
 //! The display list.
 use crate::color::Paint;
 
+use alloc::rc::Rc;
+use embedded_graphics::geometry::Point;
+use embedded_graphics::mono_font::MonoFont;
 use embedded_graphics::primitives::Rectangle;
 
 /// A recorded primitive with its clip rectangle, in screen pixels.
@@ -18,6 +21,8 @@ pub(crate) struct Item<C> {
 pub(crate) enum Primitive<C> {
     /// A (rounded) rectangle with an optional inner border.
     Quad(Quad<C>),
+    /// A run of text in a single font and color.
+    Text(TextRun<C>),
 }
 
 /// A (rounded) rectangle with an optional inner border.
@@ -28,4 +33,19 @@ pub(crate) struct Quad<C> {
     pub radii: [u32; 4],
     pub fill: Option<Paint<C>>,
     pub border: Option<(u32, Paint<C>)>,
+}
+
+/// A run of text in a single font and color.
+#[derive(Debug, Clone)]
+pub(crate) struct TextRun<C> {
+    /// The shared content of the paragraph and the byte range of the run.
+    pub content: Rc<str>,
+    pub start: u32,
+    pub end: u32,
+    /// The top left corner of the first glyph.
+    pub origin: Point,
+    pub font: &'static MonoFont<'static>,
+    pub paint: Paint<C>,
+    pub underline: bool,
+    pub strikethrough: bool,
 }

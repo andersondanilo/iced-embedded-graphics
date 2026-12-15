@@ -4,12 +4,18 @@ use crate::convert::{self, intersect, is_empty};
 use crate::primitive::{Item, Primitive, Quad};
 use crate::raster::{self, Surface};
 
+use crate::text::{DefaultFonts, FontProvider};
 use alloc::vec::Vec;
 use embedded_graphics::draw_target::DrawTarget;
 use embedded_graphics::geometry::{Point, Size};
 use embedded_graphics::primitives::Rectangle;
 use iced_core::renderer;
-use iced_core::{Background, Color, Gradient, Transformation, image};
+
+use core::fmt;
+use core::marker::PhantomData;
+use iced_core::{
+    Background, Color, Font, Gradient, Pixels, Transformation, image,
+};
 
 /// An iced renderer that records a display list and presents it to an
 /// `embedded-graphics` [`DrawTarget`].
@@ -18,24 +24,45 @@ use iced_core::{Background, Color, Gradient, Transformation, image};
 /// touches the display until [`Renderer::present`] replays the recorded
 /// primitives, strip by strip, into a buffer provided by the caller.
 ///
-/// `C` is the pixel color of the display, e.g. `Rgb565`.
-#[derive(Debug)]
-pub struct Renderer<C> {
+/// `C` is the pixel color of the display, e.g. `Rgb565`. `F` chooses the
+/// fonts used for text (see [`FontProvider`]).
+pub struct Renderer<C, F = DefaultFonts> {
     items: Vec<Item<C>>,
     viewport: Rectangle,
     clips: Vec<Rectangle>,
     transformations: Vec<Transformation>,
+    pub(crate) default_font: Font,
+    pub(crate) default_size: Pixels,
+    _fonts: PhantomData<fn() -> F>,
 }
 
-impl<C: DisplayColor> Renderer<C> {
+impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
     /// Creates a new, empty [`Renderer`].
+    ///
+    /// The default text size is 16 (the 9×15 font with [`DefaultFonts`]).
     pub fn new() -> Self {
         Self {
             items: Vec::new(),
             viewport: Rectangle::zero(),
             clips: Vec::new(),
             transformations: Vec::new(),
+            default_font: Font::DEFAULT,
+            default_size: Pixels(16.0),
+            _fonts: PhantomData,
         }
+    }
+
+    /// Sets the default [`Font`] of text.
+    pub fn with_default_font(mut self, font: Font) -> Self {
+        self.default_font = font;
+        self
+    }
+
+    /// Sets the default text size. Widgets also use it to size checkboxes,
+    /// togglers, pick lists...
+    pub fn with_default_size(mut self, size: impl Into<Pixels>) -> Self {
+        self.default_size = size.into();
+        self
     }
 
     /// Returns the number of primitives recorded since the last reset.
@@ -139,13 +166,22 @@ impl<C: DisplayColor> Renderer<C> {
     }
 }
 
-impl<C: DisplayColor> Default for Renderer<C> {
+impl<C, F> fmt::Debug for Renderer<C, F> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Renderer")
+            .field("primitives", &self.items.len())
+            .field("viewport", &self.viewport)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<C: DisplayColor, F: FontProvider> Default for Renderer<C, F> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<C: DisplayColor> iced_core::Renderer for Renderer<C> {
+impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
     fn start_layer(&mut self, bounds: iced_core::Rectangle) {
         let bounds = convert::rectangle(bounds * self.transformation());
         let clip = intersect(&self.clip(), &bounds);
@@ -279,7 +315,7 @@ mod tests {
     }
 
     fn scene() -> Renderer<Rgb888> {
-        let mut renderer = Renderer::new();
+        let mut renderer = Renderer::<Rgb888>::new();
         renderer.reset(rect(0.0, 0.0, 8.0, 6.0));
         renderer.fill_quad(
             renderer::Quad {

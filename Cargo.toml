@@ -89,3 +89,11 @@ useless_conversion = "deny"
 
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "forbid"
+
+# TODO: remove once iced_nostd 0.1.1 (with the `Instance::redraw` status fix)
+# is published on crates.io. All four crates must be patched together.
+[patch.crates-io]
+iced_nostd_core = { path = "../iced-nostd/core" }
+iced_nostd_graphics = { path = "../iced-nostd/graphics" }
+iced_nostd_widget = { path = "../iced-nostd/widget" }
+iced_nostd_runtime = { path = "../iced-nostd/runtime" }

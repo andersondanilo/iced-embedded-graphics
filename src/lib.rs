@@ -17,6 +17,8 @@ mod color;
 mod convert;
 #[cfg(feature = "canvas")]
 pub mod geometry;
+#[cfg(feature = "image")]
+mod image;
 mod primitive;
 mod quad;
 mod raster;

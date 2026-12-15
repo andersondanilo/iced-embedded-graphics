@@ -38,6 +38,14 @@ pub(crate) fn opaque<C: DisplayColor>(color: iced_core::Color) -> C {
     Rgb888::new(r, g, b).into()
 }
 
+/// `a * b / 255`, rounded.
+#[cfg(feature = "image")]
+pub(crate) fn mul_u8(a: u8, b: u8) -> u8 {
+    let x = u16::from(a) * u16::from(b) + 128;
+
+    ((x + (x >> 8)) >> 8) as u8
+}
+
 /// Blends `src` over `dst` with the given alpha (`0..=255`).
 pub(crate) fn blend<C: DisplayColor>(dst: C, src: C, alpha: u8) -> C {
     match alpha {
@@ -64,6 +72,15 @@ pub(crate) fn blend<C: DisplayColor>(dst: C, src: C, alpha: u8) -> C {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(feature = "image")]
+    fn mul_u8_is_exact_at_the_ends() {
+        assert_eq!(mul_u8(255, 255), 255);
+        assert_eq!(mul_u8(255, 0), 0);
+        assert_eq!(mul_u8(128, 255), 128);
+        assert_eq!(mul_u8(255, 128), 128);
+    }
 
     #[test]
     fn blend_mixes_channels() {

@@ -25,6 +25,9 @@ pub(crate) enum Primitive<C> {
     Text(TextRun<C>),
     /// A built-in icon.
     Icon(Icon<C>),
+    /// A raster image scaled to a rectangle.
+    #[cfg(feature = "image")]
+    Image(Image),
     /// A filled polygon (canvas geometry).
     #[cfg(feature = "canvas")]
     Polygon(Polygon<C>),
@@ -85,4 +88,13 @@ pub(crate) struct Polygon<C> {
     pub ends: Rc<[u32]>,
     pub even_odd: bool,
     pub paint: Paint<C>,
+}
+
+/// A raster image scaled to a rectangle.
+#[cfg(feature = "image")]
+#[derive(Debug, Clone)]
+pub(crate) struct Image {
+    pub handle: iced_core::image::Handle,
+    pub rect: Rectangle,
+    pub opacity: u8,
 }

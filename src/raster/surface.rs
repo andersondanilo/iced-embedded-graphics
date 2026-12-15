@@ -44,6 +44,12 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
         self.alpha = alpha;
     }
 
+    /// Sets the opacity of the following draw calls, keeping the clip.
+    #[cfg(feature = "image")]
+    pub fn set_alpha(&mut self, alpha: u8) {
+        self.alpha = alpha;
+    }
+
     /// Fills the whole surface, ignoring clip and opacity.
     pub fn clear_all(&mut self, color: C) {
         let len = (self.area.size.width * self.area.size.height) as usize;

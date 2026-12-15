@@ -263,10 +263,17 @@ impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
 
     fn allocate_image(
         &mut self,
-        _handle: &image::Handle,
+        handle: &image::Handle,
         callback: impl FnOnce(Result<image::Allocation, image::Error>) + 'static,
     ) {
-        callback(Err(image::Error::Unsupported));
+        #[cfg(feature = "image")]
+        callback(crate::image::load(handle));
+
+        #[cfg(not(feature = "image"))]
+        {
+            let _ = handle;
+            callback(Err(image::Error::Unsupported));
+        }
     }
 }
 

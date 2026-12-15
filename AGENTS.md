@@ -17,7 +17,8 @@ the future `embedded-graphics` renderer"), but this crate depends on the
 
 - `#![no_std]` + `alloc` in the library. `std` only in tests, examples and the
   optional `std` feature.
-- No `unsafe` code (`unsafe_code = "deny"`).
+- No `unsafe` code (`unsafe_code = "deny"`). The only exception is the
+  `image::allocate` call required by the fork's API (ADR 0010).
 - No atomic compare-and-swap: no `Arc`, `OnceLock`, `LazyLock`, `spin`... Use
   `Rc`/`RefCell`.
 - No FPU: keep `f32` out of per-pixel loops; convert to integers when recording
@@ -84,4 +85,5 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0007](docs/adr/0007-vector-icons-instead-of-icon-font.md) | Vector icons instead of an icon font | Accepted |
 | [0008](docs/adr/0008-no-text-editor-in-v1.md) | No text editor in the first version | Accepted |
 | [0009](docs/adr/0009-canvas-via-lyon-flattening-and-scanline-fill.md) | Canvas via lyon flattening and scanline fill | Accepted |
+| [0010](docs/adr/0010-image-formats-raw-bmp-qoi.md) | Image formats: raw, BMP and QOI | Accepted |
 | [0012](docs/adr/0012-use-conventional-commits.md) | Use Conventional Commits | Accepted |

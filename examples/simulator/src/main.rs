@@ -6,7 +6,8 @@
 //! ```
 //!
 //! Click and drag with the mouse; close the window or press Escape to quit.
-//! The display is presented in 16-row strips, like on a microcontroller.
+//! The display is presented in 16-row strips with damage tracking, like on
+//! a microcontroller.
 use embedded_graphics::pixelcolor::{Rgb565, RgbColor};
 use embedded_graphics::prelude::*;
 use embedded_graphics_simulator::sdl2::{Keycode, MouseButton};
@@ -14,13 +15,12 @@ use embedded_graphics_simulator::{
     OutputSettingsBuilder, SimulatorDisplay, SimulatorEvent, Window,
 };
 use iced_embedded_graphics::Renderer;
-use iced_embedded_graphics::core::renderer::Style;
 use iced_embedded_graphics::core::time::Instant;
 use iced_embedded_graphics::core::{
-    Color, Element, Event, Length, Point as IPoint, Radians, Rectangle,
-    Size as ISize, alignment, clipboard, mouse, text, window,
+    Element, Event, Length, Point as IPoint, Radians, Rectangle, Size as ISize,
+    alignment, clipboard, mouse, text,
 };
-use iced_embedded_graphics::runtime::user_interface::{self, UserInterface};
+use iced_embedded_graphics::runtime::{Instance, Program};
 use iced_embedded_graphics::widget::canvas::{
     self, Cache, Frame, Path, Stroke,
 };
@@ -50,7 +50,11 @@ enum Message {
     Reset,
 }
 
-impl Thermostat {
+impl Program for Thermostat {
+    type Message = Message;
+    type Theme = Theme;
+    type Renderer = R;
+
     fn update(&mut self, message: Message) {
         match message {
             Message::TargetChanged(target) => {
@@ -98,6 +102,10 @@ impl Thermostat {
         )
         .padding(10)
         .into()
+    }
+
+    fn theme(&self) -> Theme {
+        Theme::Dark
     }
 }
 
@@ -167,118 +175,63 @@ fn main() {
         &OutputSettingsBuilder::new().scale(2).build(),
     );
 
-    let mut app = Thermostat {
-        target: 21.0,
-        heating: true,
-        eco: false,
-        gauge: Cache::new(),
-    };
-    let theme = Theme::Dark;
-    let size = ISize::new(WIDTH as f32, HEIGHT as f32);
-
     let mut renderer = R::new();
+    let mut instance = Instance::new(
+        Thermostat {
+            target: 21.0,
+            heating: true,
+            eco: false,
+            gauge: Cache::new(),
+        },
+        ISize::new(WIDTH as f32, HEIGHT as f32),
+    );
     let mut buffer = vec![Rgb565::BLACK; WIDTH as usize * STRIP_ROWS];
-    let mut cache = user_interface::Cache::default();
-    let mut cursor = mouse::Cursor::Unavailable;
-    let mut events = Vec::new();
-    let mut messages = Vec::new();
-    let mut needs_redraw = true;
 
     loop {
         window.update(&display);
 
         for event in window.events() {
-            match event {
+            let event = match event {
                 SimulatorEvent::Quit
                 | SimulatorEvent::KeyDown {
                     keycode: Keycode::Escape,
                     ..
                 } => return,
                 SimulatorEvent::MouseMove { point } => {
-                    let position = IPoint::new(point.x as f32, point.y as f32);
-                    cursor = mouse::Cursor::Available(position);
-                    events.push(Event::Mouse(mouse::Event::CursorMoved {
-                        position,
-                    }));
+                    mouse::Event::CursorMoved {
+                        position: IPoint::new(point.x as f32, point.y as f32),
+                    }
                 }
                 SimulatorEvent::MouseButtonDown {
                     mouse_btn: MouseButton::Left,
                     ..
-                } => events.push(Event::Mouse(mouse::Event::ButtonPressed(
-                    mouse::Button::Left,
-                ))),
+                } => mouse::Event::ButtonPressed(mouse::Button::Left),
                 SimulatorEvent::MouseButtonUp {
                     mouse_btn: MouseButton::Left,
                     ..
-                } => events.push(Event::Mouse(mouse::Event::ButtonReleased(
-                    mouse::Button::Left,
-                ))),
-                _ => {}
-            }
+                } => mouse::Event::ButtonReleased(mouse::Button::Left),
+                _ => continue,
+            };
+
+            instance.queue_event(Event::Mouse(event));
         }
 
-        if events.is_empty() && !needs_redraw {
-            std::thread::sleep(std::time::Duration::from_millis(16));
-            continue;
-        }
+        let _ = instance.update(&mut renderer, &mut clipboard::Null);
 
-        // Every frame we draw first notifies widgets, so they can update their
-        // status (hovered, pressed...) and animations, on the same
-        // `UserInterface` that is drawn afterwards.
         let now = Instant::now();
-        events.push(Event::Window(window::Event::RedrawRequested(now)));
 
-        let mut interface =
-            UserInterface::build(app.view(), size, cache, &mut renderer);
-        let (state, _) = interface.update(
-            &events,
-            cursor,
-            &mut renderer,
-            &mut clipboard::Null,
-            &mut messages,
-        );
-        events.clear();
+        if instance.is_redraw_needed(now) {
+            instance.redraw(now, &mut renderer, &mut clipboard::Null);
 
-        needs_redraw = matches!(
-            state,
-            user_interface::State::Updated {
-                redraw_request: window::RedrawRequest::NextFrame
-                    | window::RedrawRequest::At(_),
-                ..
-            }
-        );
-
-        if !messages.is_empty() {
-            cache = interface.into_cache();
-
-            for message in messages.drain(..) {
-                app.update(message);
-            }
-
-            interface =
-                UserInterface::build(app.view(), size, cache, &mut renderer);
-            let _ = interface.update(
-                &[Event::Window(window::Event::RedrawRequested(now))],
-                cursor,
-                &mut renderer,
-                &mut clipboard::Null,
-                &mut messages,
-            );
+            let _ = renderer
+                .present_damaged(
+                    &mut display,
+                    &mut buffer,
+                    instance.background_color(),
+                )
+                .expect("the simulator display cannot fail");
         }
 
-        interface.draw(
-            &mut renderer,
-            &theme,
-            &Style {
-                text_color: theme.palette().text,
-            },
-            cursor,
-        );
-        cache = interface.into_cache();
-
-        let background: Color = theme.palette().background;
-        renderer
-            .present(&mut display, &mut buffer, background)
-            .expect("the simulator display cannot fail");
+        std::thread::sleep(std::time::Duration::from_millis(16));
     }
 }

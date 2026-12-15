@@ -1,0 +1,79 @@
+# AGENTS.md
+
+Instructions for humans and coding agents working on this repository.
+
+## What this is
+
+`iced_embedded_graphics` is a renderer for [iced-nostd](https://crates.io/crates/iced_nostd_core)
+(a `no_std` + `alloc` fork of iced 0.14, published as `iced_nostd_*`) that draws
+through [`embedded-graphics`](https://docs.rs/embedded-graphics). The main target
+is the **ESP32-C2** (`riscv32imc-unknown-none-elf`).
+
+The fork's sources live in `../iced-nostd` (see its README, section "Guide for
+the future `embedded-graphics` renderer"), but this crate depends on the
+**published** crates, not on paths (ADR 0002).
+
+## Hard constraints
+
+- `#![no_std]` + `alloc` in the library. `std` only in tests, examples and the
+  optional `std` feature.
+- No `unsafe` code (`unsafe_code = "deny"`).
+- No atomic compare-and-swap: no `Arc`, `OnceLock`, `LazyLock`, `spin`... Use
+  `Rc`/`RefCell`.
+- No FPU: keep `f32` out of per-pixel loops; convert to integers when recording
+  primitives (ADR 0005). Use `libm`/`num-traits` for float math, not inherent
+  `f32` methods (they need `std`).
+- RAM is tiny (~272 KB): no full framebuffers inside the library; the caller
+  supplies the strip buffer (ADR 0003).
+- Every public item is documented (`missing_docs = "deny"`).
+
+## Commands
+
+```sh
+cargo test                                   # unit + golden image tests (host)
+BLESS=1 cargo test --test golden             # regenerate tests/snapshots/*.png
+cargo clippy --all-features --all-targets
+cargo fmt --check
+cargo run -p simulator                       # SDL desktop demo (needs SDL2)
+cargo check --target riscv32imc-unknown-none-elf --features canvas,image
+cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
+```
+
+Before changing golden snapshots, look at the generated PNGs and make sure the
+change is intended.
+
+### Working against a local iced-nostd checkout
+
+Add this to the workspace `Cargo.toml` temporarily (do not commit it):
+
+```toml
+[patch.crates-io]
+iced_nostd_core = { path = "../iced-nostd/core" }
+iced_nostd_graphics = { path = "../iced-nostd/graphics" }
+iced_nostd_widget = { path = "../iced-nostd/widget" }
+iced_nostd_runtime = { path = "../iced-nostd/runtime" }
+```
+
+## Commits
+
+Use **Conventional Commits** (ADR 0012): `type(scope): summary`.
+
+- Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
+  `chore`, `style`, `revert`.
+- Scopes: `raster`, `quad`, `text`, `canvas`, `image`, `adr`, `examples`, `deps`.
+- Breaking changes: `feat(text)!: ...` and/or a `BREAKING CHANGE:` footer.
+- One logical change per commit; build and tests pass at every commit.
+
+Example: `feat(text): wrap paragraphs at word boundaries`
+
+## Architecture decisions
+
+Decisions are recorded as Nygard-style ADRs in [`docs/adr/`](docs/adr/) (ADR
+0001). Read the relevant ADRs before changing the design. When you make an
+architecturally significant decision, add a new ADR (next free number;
+supersede instead of rewriting accepted ones) and add it to this index.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](docs/adr/0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0012](docs/adr/0012-use-conventional-commits.md) | Use Conventional Commits | Accepted |

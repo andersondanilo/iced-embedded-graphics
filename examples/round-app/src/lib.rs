@@ -17,8 +17,8 @@ use core::f32::consts::PI;
 use embedded_graphics::pixelcolor::Rgb565;
 use iced_embedded_graphics::core::text::Alignment;
 use iced_embedded_graphics::core::{
-    Color, Element, Event, Font, Length, Pixels, Point, Radians, Rectangle,
-    alignment, mouse, touch,
+    Color, Element, Event, Font, Length, Pixels, Point, Rectangle, alignment,
+    mouse, touch,
 };
 use iced_embedded_graphics::fonts::fira_sans;
 use iced_embedded_graphics::runtime::Program;
@@ -232,16 +232,7 @@ impl canvas::Program<Message, Theme, R> for Thermostat {
                 .draw(renderer, bounds.size(), |frame: &mut Frame<R>| {
                     let center = frame.center();
                     let radius = frame.width().min(frame.height()) / 2.0 - 12.0;
-                    let arc = |to: f32| {
-                        Path::new(|p| {
-                            p.arc(canvas::path::Arc {
-                                center,
-                                radius,
-                                start_angle: Radians(START),
-                                end_angle: Radians(START + SWEEP * to),
-                            });
-                        })
-                    };
+                    let arc = |to: f32| arc(center, radius, to);
 
                     frame.stroke(
                         &arc(1.0),
@@ -287,6 +278,39 @@ impl canvas::Program<Message, Theme, R> for Thermostat {
         vec![gauge]
     }
 }
+
+/// Builds the gauge arc from its start to the fraction `to` of the sweep.
+///
+/// The vertices sit at fixed angles (every [`ARC_STEP`]) plus the exact end,
+/// so when the value changes only the end of the arc moves. An arc built
+/// with `Path::arc` is split into equal parts, which moves every vertex and
+/// makes damage tracking resend every strip the arc crosses.
+fn arc(center: Point, radius: f32, to: f32) -> Path {
+    let end = START + SWEEP * to.clamp(0.0, 1.0);
+    let at = |angle: f32| {
+        Point::new(
+            center.x + radius * libm::cosf(angle),
+            center.y + radius * libm::sinf(angle),
+        )
+    };
+
+    Path::new(|p| {
+        p.move_to(at(START));
+
+        let mut angle = START + ARC_STEP;
+
+        while angle < end {
+            p.line_to(at(angle));
+            angle += ARC_STEP;
+        }
+
+        p.line_to(at(end));
+    })
+}
+
+/// The angle between the vertices of the gauge arc (6°): at a 108 px radius
+/// the chords stay within 0.15 px of the circle.
+const ARC_STEP: f32 = PI / 30.0;
 
 /// Maps an angle (radians, `atan2` convention with y down) to the position
 /// along the gauge, from 0 to 1. Angles in the gap at the bottom snap to the

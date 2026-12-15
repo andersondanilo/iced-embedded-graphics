@@ -105,6 +105,13 @@ fn drag_the_gauge_and_tap_buttons() {
     let _ = h.frame();
     assert_eq!(h.instance.program().target, 20.0);
 
+    // A small drag only resends the strips around the end of the arc, the
+    // knob and the value in the centre.
+    h.touch(at(-0.45 * PI));
+    let sent = h.frame();
+    println!("small drag: {sent}/15 strips");
+    assert!(sent <= 7, "a small drag sent {sent}/15 strips");
+
     h.touch(at(0.25 * PI));
     let _ = h.frame();
     h.touch(None);

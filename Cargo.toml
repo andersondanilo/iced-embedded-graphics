@@ -43,8 +43,12 @@ required-features = ["canvas"]
 
 [workspace]
 resolver = "3"
-members = [".", "examples/simulator"]
-default-members = [".", "examples/simulator"]
+members = [".", "examples/simulator", "examples/riscv-smoke"]
+# `riscv-smoke` is a bare-metal binary: build it with
+# `--target riscv32imc-unknown-none-elf`
+default-members = [".", "examples/simulator", "examples/riscv-smoke"]
+# `riscv-smoke` is a bare-metal binary: build it with
+# `--target riscv32imc-unknown-none-elf`
 
 [workspace.dependencies]
 iced_core = { package = "iced_nostd_core", version = "0.1", default-features = false }

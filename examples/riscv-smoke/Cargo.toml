@@ -1,0 +1,20 @@
+[package]
+name = "riscv-smoke"
+description = "Links iced_embedded_graphics for a bare-metal riscv32imc target (ESP32-C2)"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "riscv-smoke"
+test = false
+bench = false
+
+[dependencies]
+iced_embedded_graphics = { path = "../..", features = ["canvas", "image"] }
+embedded-graphics.workspace = true
+
+# The bare-metal glue needs `unsafe` (entry point, allocator), so this crate
+# does not inherit the workspace lints.
+[lints.rust]
+rust_2018_idioms = { level = "deny", priority = -1 }

@@ -83,4 +83,5 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0006](docs/adr/0006-monofont-text-and-static-font-provider.md) | MonoFont text and a static font provider | Accepted |
 | [0007](docs/adr/0007-vector-icons-instead-of-icon-font.md) | Vector icons instead of an icon font | Accepted |
 | [0008](docs/adr/0008-no-text-editor-in-v1.md) | No text editor in the first version | Accepted |
+| [0009](docs/adr/0009-canvas-via-lyon-flattening-and-scanline-fill.md) | Canvas via lyon flattening and scanline fill | Accepted |
 | [0012](docs/adr/0012-use-conventional-commits.md) | Use Conventional Commits | Accepted |

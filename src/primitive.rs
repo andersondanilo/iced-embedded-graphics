@@ -25,6 +25,9 @@ pub(crate) enum Primitive<C> {
     Text(TextRun<C>),
     /// A built-in icon.
     Icon(Icon<C>),
+    /// A filled polygon (canvas geometry).
+    #[cfg(feature = "canvas")]
+    Polygon(Polygon<C>),
 }
 
 /// A (rounded) rectangle with an optional inner border.
@@ -69,4 +72,17 @@ pub(crate) enum IconKind {
     Left,
     Right,
     Logo,
+}
+
+/// A filled polygon made of one or more closed contours.
+#[cfg(feature = "canvas")]
+#[derive(Debug, Clone)]
+pub(crate) struct Polygon<C> {
+    /// Vertices in fixed point screen coordinates
+    /// (see [`crate::raster::polygon::SHIFT`]).
+    pub points: Rc<[Point]>,
+    /// The end index (exclusive) of each contour in `points`.
+    pub ends: Rc<[u32]>,
+    pub even_odd: bool,
+    pub paint: Paint<C>,
 }

@@ -15,6 +15,8 @@ extern crate alloc;
 
 mod color;
 mod convert;
+#[cfg(feature = "canvas")]
+pub mod geometry;
 mod primitive;
 mod quad;
 mod raster;

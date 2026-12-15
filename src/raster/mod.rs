@@ -1,4 +1,6 @@
 //! Replaying the display list into pixel strips.
+#[cfg(feature = "canvas")]
+pub(crate) mod polygon;
 mod surface;
 
 pub(crate) use surface::Surface;
@@ -22,6 +24,10 @@ pub(crate) fn draw<C: DisplayColor>(
         Primitive::Quad(q) => quad::draw(q, &item.clip, surface),
         Primitive::Text(run) => draw_text(run, &item.clip, surface),
         Primitive::Icon(icon) => icons::draw(icon, &item.clip, surface),
+        #[cfg(feature = "canvas")]
+        Primitive::Polygon(polygon) => {
+            polygon::draw(polygon, &item.clip, surface);
+        }
     }
 }
 

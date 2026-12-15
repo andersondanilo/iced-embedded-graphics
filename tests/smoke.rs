@@ -33,7 +33,9 @@ impl Program for App {
     fn view(&self) -> Element<'_, Message, Theme, Renderer<Rgb888>> {
         column![
             text("Hello, iced!"),
-            checkbox(self.checked).label("Check").on_toggle(Message::Toggled),
+            checkbox(self.checked)
+                .label("Check")
+                .on_toggle(Message::Toggled),
             button("Press").on_press(Message::Pressed),
         ]
         .spacing(8)
@@ -60,7 +62,9 @@ fn draws_an_application() {
 
     assert!(renderer.primitive_count() > 3, "{renderer:?}");
 
-    let mut display = SimulatorDisplay::<Rgb888>::new(embedded_graphics::geometry::Size::new(160, 120));
+    let mut display = SimulatorDisplay::<Rgb888>::new(
+        embedded_graphics::geometry::Size::new(160, 120),
+    );
     let mut buffer = vec![Rgb888::BLACK; 160 * 10];
     renderer
         .present(&mut display, &mut buffer, instance.background_color())

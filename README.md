@@ -210,5 +210,5 @@ See [AGENTS.md](AGENTS.md) for commands and conventions, and
 
 ## License
 
-MIT, like iced. The bundled Fira Sans fonts are under the SIL Open Font
+[MIT](LICENSE), like iced. The bundled Fira Sans fonts are under the SIL Open Font
 License 1.1 (`src/text/fonts/OFL.txt`).

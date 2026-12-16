@@ -60,7 +60,7 @@ iced_embedded_graphics = { version = "0.1", features = ["canvas"] }
 use embedded_graphics::pixelcolor::{Rgb565, RgbColor};
 use iced_embedded_graphics::{Renderer, TouchTracker};
 use iced_embedded_graphics::core::{Element, Point, Size, clipboard, time};
-use iced_embedded_graphics::runtime::{Instance, Program};
+use iced_embedded_graphics::runtime::{Instance, Program, Task};
 use iced_embedded_graphics::widget::{Theme, button, column, text};
 
 type R = Renderer<Rgb565>;
@@ -75,8 +75,9 @@ impl Program for Counter {
     type Theme = Theme;
     type Renderer = R;
 
-    fn update(&mut self, _: Increment) {
+    fn update(&mut self, _: Increment) -> Task<Increment> {
         self.0 += 1;
+        Task::none()
     }
 
     fn view(&self) -> Element<'_, Increment, Theme, R> {
@@ -103,6 +104,7 @@ loop {
         instance.queue_event(event);
     }
 
+    // Events, messages, tasks and subscriptions
     instance.update(&mut renderer, &mut clipboard::Null);
 
     if instance.is_redraw_needed(now) {
@@ -113,8 +115,37 @@ loop {
 }
 ```
 
-`instance.redraw` needs iced_nostd 0.1.1 or later (the `Instance` status
-fix).
+### Tasks and subscriptions
+
+`Program::update` returns a `Task` and `Program::subscription` describes
+streams to keep running, like upstream iced (iced_nostd 0.2). There is no
+executor to set up: `instance.update` polls them, and timers run on the
+frame clock you feed with `time::set_now`:
+
+```rust,ignore
+use iced_embedded_graphics::core::time::Duration;
+use iced_embedded_graphics::runtime::futures::{Subscription, time};
+use iced_embedded_graphics::runtime::widget::operation;
+
+fn update(&mut self, message: Message) -> Task<Message> {
+    match message {
+        // Focus another input from `update`
+        Message::NameSubmitted => operation::focus("password"),
+        // Async work: anything that implements `Future`
+        Message::Connect => Task::perform(connect(self.network.clone()), Message::Connected),
+        Message::Tick(_now) => { self.seconds += 1; Task::none() }
+        // ...
+    }
+}
+
+fn subscription(&self) -> Subscription<Message> {
+    time::every(Duration::from_secs(1)).map(Message::Tick)
+}
+```
+
+`instance.next_wakeup()` tells a power-saving loop when the next redraw or
+timer is due; async loops (e.g. Embassy) can also wait on
+`instance.poll(cx)`.
 
 ### On-screen keyboard
 
@@ -185,8 +216,8 @@ type R = Renderer<embedded_graphics::pixelcolor::Rgb565, MyFonts>;
 
 ```sh
 cargo run -p simulator              # 320×240 SDL desktop demo (needs SDL2)
-cargo run -p simulator --bin round  # round 240×240 thermostat, mouse as touch
-cargo run -p simulator --bin round -- --app wifi  # round on-screen keyboard
+cargo run -p simulator --bin round  # round 240×240 thermostat (room temperature ticks every second)
+cargo run -p simulator --bin round -- --app wifi  # round on-screen keyboard, focus and connection tasks
 cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 ```
 

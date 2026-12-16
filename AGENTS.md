@@ -38,7 +38,7 @@ cargo clippy -p simulator
 cargo fmt --check
 cargo run -p simulator                       # SDL desktop demo (needs SDL2)
 cargo run -p simulator --bin round           # the round 240x240 UI, mouse as touch
-cargo run -p simulator --bin round -- --app wifi  # the round on-screen keyboard
+cargo run -p simulator --bin round -- --app wifi  # the round on-screen keyboard and tasks
 cargo test -p round-app                      # drives the round UI with touch events
 (cd examples/esp32-2424s012 && cargo build --release)  # ESP32-2424S012 firmware
 cargo run -p fontgen                         # regenerate src/text/fonts/*.egf
@@ -122,3 +122,4 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0020](docs/adr/0020-opt-in-drag-to-scroll-with-the-keyboard-hidden.md) | Opt-in drag to scroll with the keyboard hidden | Accepted |
 | [0021](docs/adr/0021-linear-gradients-for-quad-backgrounds.md) | Linear gradients for quad backgrounds | Accepted, amended by 0022 |
 | [0022](docs/adr/0022-ordered-dithering-for-gradients.md) | Ordered dithering for gradients | Accepted |
+| [0023](docs/adr/0023-tasks-and-subscriptions-from-iced-nostd.md) | Tasks and subscriptions from iced-nostd | Accepted |

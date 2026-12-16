@@ -21,7 +21,7 @@ use iced_embedded_graphics::core::{
     Element, Event, Length, Point as IPoint, Radians, Rectangle, Size as ISize,
     alignment, clipboard, mouse, text,
 };
-use iced_embedded_graphics::keyboard::keyboard;
+use iced_embedded_graphics::extra_widgets::keyboard::keyboard;
 use iced_embedded_graphics::runtime::{Instance, Program, Task};
 use iced_embedded_graphics::widget::canvas::{
     self, Cache, Frame, Path, Stroke,

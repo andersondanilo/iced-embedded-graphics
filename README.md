@@ -157,7 +157,7 @@ focused. Taps on its keys reach the focused `text_input` as keyboard events,
 so typing, backspace, Enter (`on_submit`) and the cursor work as usual:
 
 ```rust,ignore
-use iced_embedded_graphics::keyboard::{Shape, keyboard};
+use iced_embedded_graphics::extra_widgets::keyboard::{Shape, keyboard};
 
 fn update(&mut self, message: Message) {
     match message {

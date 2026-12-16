@@ -15,7 +15,7 @@ use alloc::string::String;
 
 use iced_embedded_graphics::core::time::Duration;
 use iced_embedded_graphics::core::{Element, Length, Padding, alignment};
-use iced_embedded_graphics::keyboard::{Shape, keyboard};
+use iced_embedded_graphics::extra_widgets::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::runtime::futures::time;
 use iced_embedded_graphics::runtime::widget::operation;
 use iced_embedded_graphics::runtime::{Program, Task};

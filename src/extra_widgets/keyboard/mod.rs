@@ -12,7 +12,7 @@
 //! [`on_focus_change`](Keyboard::on_focus_change):
 //!
 //! ```rust,ignore
-//! use iced_embedded_graphics::keyboard::{Shape, keyboard};
+//! use iced_embedded_graphics::extra_widgets::keyboard::{Shape, keyboard};
 //!
 //! fn view(&self) -> Element<'_, Message, Theme, R> {
 //!     let form = column![

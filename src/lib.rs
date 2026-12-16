@@ -22,7 +22,6 @@ pub mod geometry;
 mod gradient;
 #[cfg(feature = "image")]
 mod image;
-pub mod keyboard;
 mod pointer;
 mod primitive;
 mod quad;

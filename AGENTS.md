@@ -118,10 +118,11 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0015](docs/adr/0015-damage-tracking-with-strip-fingerprints.md) | Damage tracking with strip fingerprints | Accepted, amended by 0017 |
 | [0016](docs/adr/0016-board-examples-as-standalone-crates.md) | Board examples as standalone crates | Accepted |
 | [0017](docs/adr/0017-per-strip-polygon-fingerprints.md) | Per-strip polygon fingerprints | Accepted |
-| [0018](docs/adr/0018-on-screen-keyboard-as-event-synthesizing-wrapper.md) | On-screen keyboard as an event-synthesizing wrapper | Accepted, amended by 0019 |
+| [0018](docs/adr/0018-on-screen-keyboard-as-event-synthesizing-wrapper.md) | On-screen keyboard as an event-synthesizing wrapper | Accepted, amended by 0019 and 0025 |
 | [0019](docs/adr/0019-drags-on-the-content-scroll-while-the-keyboard-is-shown.md) | Drags on the content scroll while the keyboard is shown | Accepted, extended by 0020 |
 | [0020](docs/adr/0020-opt-in-drag-to-scroll-with-the-keyboard-hidden.md) | Opt-in drag to scroll with the keyboard hidden | Accepted |
 | [0021](docs/adr/0021-linear-gradients-for-quad-backgrounds.md) | Linear gradients for quad backgrounds | Accepted, amended by 0022 |
 | [0022](docs/adr/0022-ordered-dithering-for-gradients.md) | Ordered dithering for gradients | Accepted |
 | [0023](docs/adr/0023-tasks-and-subscriptions-from-iced-nostd.md) | Tasks and subscriptions from iced-nostd | Accepted |
-| [0024](docs/adr/0024-extra-widgets-drawn-with-a-shape-renderer.md) | Extra widgets drawn with a shape renderer | Accepted |
+| [0024](docs/adr/0024-extra-widgets-drawn-with-a-shape-renderer.md) | Extra widgets drawn with a shape renderer | Accepted, amended by 0025 |
+| [0025](docs/adr/0025-keyboard-among-the-extra-widgets.md) | The keyboard among the extra widgets | Accepted |

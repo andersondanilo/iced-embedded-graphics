@@ -20,10 +20,10 @@ use iced_embedded_graphics::core::{
 };
 use iced_embedded_graphics::extra_widgets::arc::{Mode, arc};
 use iced_embedded_graphics::extra_widgets::chart::Kind;
+use iced_embedded_graphics::extra_widgets::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::extra_widgets::{
     chart, gauge, led, roller, spinner,
 };
-use iced_embedded_graphics::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::runtime::user_interface::Cache;
 use iced_embedded_graphics::runtime::{Instance, Program, Task, UserInterface};
 use iced_embedded_graphics::widget::canvas::{

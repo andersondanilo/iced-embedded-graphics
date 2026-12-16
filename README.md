@@ -182,6 +182,18 @@ type R = Renderer<embedded_graphics::pixelcolor::Rgb565, MyFonts>;
 
 `embedded-graphics` `MonoFont`s work too: `Face::Mono(&FONT_6X10)`.
 
+Generate an EGF font from any TTF with only the characters your app
+shows: flash holds glyphs, so a subset is much smaller. A 48 px Fira Sans
+with the digits of a clock is 4.6 KB; with all of Latin-1, 76 KB.
+
+```sh
+cargo run -p fontgen -- --font MyFont.ttf --size 48 \
+    --chars "0123456789:.°-" --out clock-48.egf
+```
+
+`--charset ascii|latin1|digits` adds a named set. The space and `?` (shown
+for missing characters) are always included.
+
 ## Widget gallery
 
 Each screenshot is a golden snapshot rendered by

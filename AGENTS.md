@@ -43,6 +43,7 @@ cargo run -p simulator --bin round -- --app extra-widgets  # arc, gauge, LEDs, r
 cargo test -p round-app                      # drives the round UI with touch events
 (cd examples/esp32-2424s012 && cargo build --release)  # ESP32-2424S012 firmware
 cargo run -p fontgen                         # regenerate src/text/fonts/*.egf
+cargo run -p fontgen -- --font F.ttf --size 48 --chars "0123456789" --out f.egf  # a subset
 cargo check --target riscv32imc-unknown-none-elf --features canvas,image
 cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 tools/size-budget.py target/riscv32imc-unknown-none-elf/release/riscv-smoke --text 145000 --rodata 192000

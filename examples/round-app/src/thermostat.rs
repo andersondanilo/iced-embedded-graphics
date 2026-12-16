@@ -7,14 +7,15 @@ use core::f32::consts::PI;
 
 use iced_embedded_graphics::core::text::Alignment;
 use iced_embedded_graphics::core::{
-    Color, Element, Event, Length, Point, Rectangle, alignment, mouse, touch,
+    Background, Color, Degrees, Element, Event, Gradient, Length, Point,
+    Rectangle, alignment, gradient, mouse, touch,
 };
 use iced_embedded_graphics::runtime::Program;
 use iced_embedded_graphics::widget::canvas::{
     self, Action, Cache, Frame, Geometry, Path, Stroke,
 };
 use iced_embedded_graphics::widget::{
-    Theme, button, center, column, row, stack, text, toggler,
+    Theme, button, center, column, container, row, stack, text, toggler,
 };
 
 use crate::R;
@@ -106,18 +107,47 @@ impl Program for Thermostat {
         .spacing(8)
         .align_x(alignment::Horizontal::Center);
 
-        stack![
+        let heating = self.heating;
+
+        container(stack![
             canvas::Canvas::new(self)
                 .width(Length::Fill)
                 .height(Length::Fill),
             center(controls),
-        ]
+        ])
+        .style(move |_| container::Style {
+            background: Some(background(heating)),
+            ..container::Style::default()
+        })
         .into()
     }
 
     fn theme(&self) -> Theme {
         Theme::Dark
     }
+}
+
+/// A vertical gradient behind everything: warm while heating, cool when
+/// off. Vertical gradients are drawn a row at a time, so they cost about as
+/// much as a solid color.
+fn background(heating: bool) -> Background {
+    let (top, bottom) = if heating {
+        (
+            Color::from_rgb8(0x5a, 0x24, 0x10),
+            Color::from_rgb8(0x12, 0x0c, 0x10),
+        )
+    } else {
+        (
+            Color::from_rgb8(0x14, 0x2a, 0x4a),
+            Color::from_rgb8(0x0a, 0x0e, 0x16),
+        )
+    };
+
+    Background::Gradient(Gradient::Linear(
+        gradient::Linear::new(Degrees(180.0))
+            .add_stop(0.0, top)
+            .add_stop(1.0, bottom),
+    ))
 }
 
 /// Whether the gauge is being dragged.

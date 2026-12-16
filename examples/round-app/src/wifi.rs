@@ -2,17 +2,18 @@
 //! on-screen keyboard.
 //!
 //! The keyboard is shown while a text input is focused (through
-//! `on_focus_change`). With the keyboard up, only the two inputs are shown,
-//! in the top of the circle; Enter on the network hides the keyboard and
-//! Enter on the password connects.
+//! `on_focus_change`). With the keyboard up, the form is in the top of the
+//! circle and scrolls by dragging it, without unfocusing the input. Enter on
+//! the network hides the keyboard and Enter on the password connects.
 use alloc::format;
 use alloc::string::String;
 
 use iced_embedded_graphics::core::{Element, Length, alignment};
 use iced_embedded_graphics::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::runtime::Program;
+use iced_embedded_graphics::widget::scrollable::{Direction, Scrollbar};
 use iced_embedded_graphics::widget::{
-    Theme, button, column, container, space, text, text_input,
+    Theme, button, column, container, scrollable, text, text_input,
 };
 
 use crate::R;
@@ -77,50 +78,37 @@ impl Program for WifiSetup {
             .on_submit(Message::Connect)
             .width(150);
 
-        // The inputs keep their place in the widget tree whether the
-        // keyboard is shown or not, so they keep their focus.
-        let (title, connect, status): (
-            Element<'_, _, _, _>,
-            Element<'_, _, _, _>,
-            Element<'_, _, _, _>,
-        ) = if self.keyboard {
-            (space().into(), space().into(), space().into())
-        } else {
-            let status = match &self.connecting {
-                Some(network) => format!("Connecting to {network}…"),
-                None => String::from("Tap a field to type"),
-            };
-
-            (
-                text("Wi-Fi").size(20).into(),
-                button(text("Connect").center().width(Length::Fill))
-                    .width(150)
-                    .on_press_maybe(
-                        (!self.network.is_empty()).then_some(Message::Connect),
-                    )
-                    .into(),
-                text(status).size(12).into(),
-            )
+        let status = match &self.connecting {
+            Some(network) => format!("Connecting to {network}…"),
+            None => String::from("Tap a field to type"),
         };
 
-        // With the keyboard up there are only 106 px above it, where the
-        // circle is narrow: keep the inputs low, where it is widest.
-        let (spacing, align_y) = if self.keyboard {
-            (2, alignment::Vertical::Bottom)
-        } else {
-            (6, alignment::Vertical::Center)
-        };
+        let form = column![
+            text("Wi-Fi").size(20),
+            network,
+            password,
+            button(text("Connect").center().width(Length::Fill))
+                .width(150)
+                .on_press_maybe(
+                    (!self.network.is_empty()).then_some(Message::Connect),
+                ),
+            text(status).size(12),
+        ]
+        .spacing(if self.keyboard { 4 } else { 6 })
+        .padding([8, 0])
+        .width(Length::Fill)
+        .align_x(alignment::Horizontal::Center);
 
+        // With the keyboard up only the top 106 px are left: the form
+        // scrolls by dragging it. The scrollbar would be outside the circle.
         let content = container(
-            column![title, network, password, connect, status]
-                .spacing(spacing)
-                .align_x(alignment::Horizontal::Center),
+            scrollable(form)
+                .direction(Direction::Vertical(Scrollbar::hidden()))
+                .width(Length::Fill),
         )
         .width(Length::Fill)
         .height(Length::Fill)
-        .align_x(alignment::Horizontal::Center)
-        .align_y(align_y)
-        .padding(4);
+        .align_y(alignment::Vertical::Center);
 
         keyboard(content)
             .shape(Shape::Round)

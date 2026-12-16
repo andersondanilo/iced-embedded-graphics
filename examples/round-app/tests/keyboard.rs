@@ -83,6 +83,29 @@ impl Harness {
         sent
     }
 
+    /// Drags a finger in a straight line, one sample per frame.
+    fn drag(&mut self, from: (f32, f32), to: (f32, f32)) {
+        for i in 0..=8 {
+            let t = i as f32 / 8.0;
+            let sample = IPoint::new(
+                from.0 + (to.0 - from.0) * t,
+                from.1 + (to.1 - from.1) * t,
+            );
+
+            if let Some(event) = self.tracker.update(Some(sample)) {
+                self.instance.queue_event(event);
+            }
+
+            let _ = self.frame();
+        }
+
+        if let Some(event) = self.tracker.update(None) {
+            self.instance.queue_event(event);
+        }
+
+        let _ = self.frame();
+    }
+
     fn type_text(&mut self, keys: &[(f32, f32)]) {
         for &key in keys {
             let sent = self.tap(key);
@@ -143,6 +166,9 @@ fn enter() -> (f32, f32) {
 /// The network input, with the keyboard hidden and shown.
 const NETWORK: (f32, f32) = (120.0, 88.0);
 const NETWORK_ABOVE_KEYBOARD: (f32, f32) = (120.0, 50.0);
+/// The Connect button, with the keyboard shown and the form scrolled to
+/// the end.
+const CONNECT_SCROLLED: (f32, f32) = (120.0, 64.0);
 /// The password input, with the keyboard hidden.
 const PASSWORD: (f32, f32) = (120.0, 124.0);
 
@@ -177,7 +203,14 @@ fn fill_in_the_form_with_the_keyboard() {
     assert_eq!(h.app().password, "Senha1");
     h.save("wifi_password");
 
-    let _ = h.tap(enter());
+    // Connect is below the keyboard's top: drag the form up to reach it.
+    // The drag scrolls without unfocusing the password.
+    h.drag((120.0, 95.0), (120.0, 15.0));
+    assert!(h.app().keyboard, "dragging keeps the input focused");
+    h.save("wifi_scrolled");
+
+    // A tap (no movement) on the scrolled content presses Connect.
+    let _ = h.tap(CONNECT_SCROLLED);
     assert!(!h.app().keyboard);
     assert_eq!(h.app().connecting.as_deref(), Some("casa"));
     h.save("wifi_connecting");

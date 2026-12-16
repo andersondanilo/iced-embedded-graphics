@@ -109,6 +109,7 @@ where
     content: Element<'a, Message, Theme, Renderer>,
     visible: bool,
     shape: Shape,
+    drag_to_scroll: bool,
     on_focus_change: Option<Box<dyn Fn(bool) -> Message + 'a>>,
     class: Theme::Class<'a>,
 }
@@ -125,6 +126,7 @@ where
             content: content.into(),
             visible: false,
             shape: Shape::default(),
+            drag_to_scroll: false,
             on_focus_change: None,
             class: Theme::default(),
         }
@@ -133,6 +135,20 @@ where
     /// Sets whether the keyboard is shown.
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
+        self
+    }
+
+    /// Sets whether a finger dragged over the content scrolls it even while
+    /// the keyboard is hidden.
+    ///
+    /// While the keyboard is shown this is always the case (see the
+    /// [module documentation](self)). Turned on, it also applies with the
+    /// keyboard hidden, so a drag that starts on a button scrolls a list of
+    /// buttons, which a `scrollable` alone does not do. Widgets in the
+    /// content then only see taps: sliders and canvas drags stop working.
+    /// Off by default.
+    pub fn drag_to_scroll(mut self, drag_to_scroll: bool) -> Self {
+        self.drag_to_scroll = drag_to_scroll;
         self
     }
 
@@ -180,11 +196,13 @@ struct State {
     pressed: Option<usize>,
     /// Whether a widget of the content was focused after the last event.
     focused: bool,
-    /// A finger on the content while the keyboard is shown.
+    /// A finger on the content while the keyboard is shown (or always,
+    /// with `drag_to_scroll`).
     content_touch: Option<ContentTouch>,
 }
 
-/// A finger on the content while the keyboard is shown: a tap or a drag.
+/// A finger on the content while the keyboard is shown (or always, with
+/// [`Keyboard::drag_to_scroll`]): a tap or a drag.
 ///
 /// `text_input` unfocuses on any press outside it, so a press is held back
 /// until the finger either lifts (a tap: the press and lift are delivered
@@ -401,7 +419,7 @@ where
     Theme: Catalog,
     Renderer: text::Renderer<Font = Font>,
 {
-    /// Handles a touch on the content while the keyboard is shown (see
+    /// Handles a touch on the content as a tap or a drag (see
     /// [`ContentTouch`]). Returns whether the event was handled.
     #[allow(clippy::too_many_arguments)]
     fn touch_content(
@@ -495,7 +513,7 @@ where
                     viewport,
                 );
 
-                self.check_focus(tree, layout, renderer, shell, false);
+                self.check_focus(tree, layout, renderer, shell, true);
             }
             (
                 touch::Event::FingerLifted { .. }
@@ -646,7 +664,19 @@ where
             let state = tree.state.downcast_mut::<State>();
             state.tracking = false;
             state.pressed = None;
-            state.content_touch = None;
+
+            if self.drag_to_scroll {
+                if let Event::Touch(touch) = event
+                    && self.touch_content(
+                        *touch, tree, layout, renderer, clipboard, shell,
+                        viewport,
+                    )
+                {
+                    return;
+                }
+            } else {
+                state.content_touch = None;
+            }
 
             self.forward(
                 tree, event, layout, cursor, renderer, clipboard, shell,

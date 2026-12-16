@@ -30,6 +30,7 @@ enum Message {
 
 struct Form {
     shape: Shape,
+    drag_to_scroll: bool,
     value: String,
     keyboard: bool,
     submitted: usize,
@@ -69,6 +70,7 @@ impl Program for Form {
             .id("form"),
         )
         .shape(self.shape)
+        .drag_to_scroll(self.drag_to_scroll)
         .visible(self.keyboard)
         .on_focus_change(Message::Focus)
         .into()
@@ -90,6 +92,7 @@ impl Harness {
             instance: Instance::new(
                 Form {
                     shape,
+                    drag_to_scroll: false,
                     value: String::new(),
                     keyboard: false,
                     submitted: 0,
@@ -443,7 +446,70 @@ fn buttons_work_while_the_keyboard_is_shown() {
     h.tap_input();
     assert!(h.form().keyboard);
 
-    // "Go", right under the input.
-    h.tap(Point::new(55.0, 90.0));
+    h.tap(GO);
     assert_eq!(h.form().submitted, 1);
+}
+
+/// Drags a finger from `from` to `to` in steps of 10 px.
+fn drag(h: &mut Harness, from: Point, to: Point) {
+    let id = Finger(0);
+    let steps = (from.distance(to) / 10.0).ceil() as usize;
+
+    h.instance
+        .queue_event(Event::Touch(touch::Event::FingerPressed {
+            id,
+            position: from,
+        }));
+    h.update();
+
+    for i in 1..=steps {
+        let t = i as f32 / steps as f32;
+        let position = Point::new(
+            from.x + (to.x - from.x) * t,
+            from.y + (to.y - from.y) * t,
+        );
+
+        h.instance
+            .queue_event(Event::Touch(touch::Event::FingerMoved {
+                id,
+                position,
+            }));
+        h.update();
+    }
+
+    h.instance
+        .queue_event(Event::Touch(touch::Event::FingerLifted {
+            id,
+            position: to,
+        }));
+    h.update();
+}
+
+/// Where "Go" is, under the input.
+const GO: Point = Point::new(55.0, 90.0);
+
+#[test]
+fn a_drag_starting_on_a_button_does_not_scroll_by_default() {
+    let mut h = Harness::new(Shape::Rectangle);
+
+    drag(&mut h, GO, Point::new(55.0, 30.0));
+    assert_eq!(scrolled(&mut h), 0.0);
+}
+
+#[test]
+fn drag_to_scroll_scrolls_from_buttons_with_the_keyboard_hidden() {
+    let mut h = Harness::new(Shape::Rectangle);
+    h.instance.program_mut().drag_to_scroll = true;
+
+    drag(&mut h, GO, Point::new(55.0, 30.0));
+    assert_eq!(scrolled(&mut h), 60.0);
+    assert_eq!(h.form().submitted, 0, "a drag is not a tap");
+
+    // Taps still reach the content, at the scrolled positions.
+    drag(&mut h, Point::new(55.0, 30.0), GO);
+    assert_eq!(scrolled(&mut h), 0.0);
+    h.tap(GO);
+    assert_eq!(h.form().submitted, 1);
+    h.tap_input();
+    assert!(h.form().keyboard);
 }

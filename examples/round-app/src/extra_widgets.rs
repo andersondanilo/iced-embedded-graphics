@@ -6,8 +6,8 @@
 //!   applied.
 //! - **History**: a [`chart`] of the level, sampled every second.
 //!
-//! The `<` and `>` buttons in the gap at the bottom of the circle turn the
-//! pages.
+//! The pages are the tiles of a [`tile_view`]: swipe left or right to turn
+//! them; the dots at the bottom show the page.
 use alloc::collections::VecDeque;
 
 use iced_embedded_graphics::core::time::{Duration, Instant};
@@ -15,12 +15,12 @@ use iced_embedded_graphics::core::{
     Color, Element, Length, Padding, alignment,
 };
 use iced_embedded_graphics::extra_widgets::{
-    arc, chart, gauge, led, roller, spinner,
+    arc, chart, gauge, led, roller, spinner, tile_view,
 };
 use iced_embedded_graphics::runtime::futures::{Subscription, time};
 use iced_embedded_graphics::runtime::{Program, Task};
 use iced_embedded_graphics::widget::{
-    Space, Theme, button, center, column, container, row, stack, text,
+    Space, Theme, center, column, container, row, stack, text,
 };
 
 use crate::R;
@@ -52,18 +52,12 @@ pub enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 4] = [Page::Dial, Page::Gauge, Page::Mode, Page::History];
+    /// The pages, in order.
+    pub const ALL: [Page; 4] =
+        [Page::Dial, Page::Gauge, Page::Mode, Page::History];
 
     fn index(self) -> usize {
         Self::ALL.iter().position(|&p| p == self).unwrap_or(0)
-    }
-
-    fn next(self) -> Self {
-        Self::ALL[(self.index() + 1) % Self::ALL.len()]
-    }
-
-    fn previous(self) -> Self {
-        Self::ALL[(self.index() + Self::ALL.len() - 1) % Self::ALL.len()]
     }
 }
 
@@ -101,10 +95,8 @@ pub enum Message {
     LevelChanged(f32),
     /// The roller picked a mode.
     ModeSelected(&'static str),
-    /// The `>` button was pressed.
-    Next,
-    /// The `<` button was pressed.
-    Previous,
+    /// A swipe turned the page.
+    PageChanged(Page),
     /// A second went by.
     Tick(Instant),
 }
@@ -123,8 +115,7 @@ impl Program for ExtraWidgets {
                     self.applying = 2;
                 }
             }
-            Message::Next => self.page = self.page.next(),
-            Message::Previous => self.page = self.page.previous(),
+            Message::PageChanged(page) => self.page = page,
             Message::Tick(_) => {
                 self.applying = self.applying.saturating_sub(1);
 
@@ -144,96 +135,86 @@ impl Program for ExtraWidgets {
     }
 
     fn view(&self) -> Element<'_, Message, Theme, R> {
-        let page: Element<'_, Message, Theme, R> = match self.page {
-            Page::Dial => stack![
-                center(
-                    arc(0.0..=100.0, self.level)
-                        .on_change(Message::LevelChanged)
-                        .step(1.0)
-                        .thickness(14)
-                        .size(224),
-                ),
-                center(
-                    column![
-                        text!("{:.0}%", self.level).size(32),
-                        row![
-                            led().size(28).brightness(self.level / 100.0),
-                            led().size(28).color(RED).on(self.level > HIGH),
-                        ]
-                        .spacing(12),
-                    ]
-                    .spacing(8)
-                    .align_x(alignment::Horizontal::Center),
-                ),
-            ]
-            .into(),
-            Page::Gauge => stack![
-                center(
-                    gauge(0.0..=100.0, self.level)
-                        .section(HIGH..=100.0, RED)
-                        .ticks(5, 4)
-                        .label_size(14)
-                        .size(224),
-                ),
-                // Below the hub of the needle.
-                container(text!("{:.0}%", self.level).size(20))
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .align_x(alignment::Horizontal::Center)
-                    .padding(Padding::ZERO.top(150)),
-            ]
-            .into(),
-            Page::Mode => center(
+        let dial: Element<'_, Message, Theme, R> = stack![
+            center(
+                arc(0.0..=100.0, self.level)
+                    .on_change(Message::LevelChanged)
+                    .step(1.0)
+                    .thickness(14)
+                    .size(224),
+            ),
+            center(
                 column![
-                    text("Mode").size(14),
-                    roller(MODES, Some(self.mode), Message::ModeSelected)
-                        .text_size(18)
-                        .width(120),
-                    if self.applying > 0 {
-                        Element::from(spinner().size(28))
-                    } else {
-                        Space::new().height(28).into()
-                    },
+                    text!("{:.0}%", self.level).size(32),
+                    row![
+                        led().size(28).brightness(self.level / 100.0),
+                        led().size(28).color(RED).on(self.level > HIGH),
+                    ]
+                    .spacing(12),
                 ]
                 .spacing(8)
                 .align_x(alignment::Horizontal::Center),
-            )
-            .into(),
-            Page::History => center(
-                column![
-                    text("History").size(14),
-                    chart()
-                        .series(
-                            &self.history,
-                            Color::from_rgb8(0xff, 0x8a, 0x3d)
-                        )
-                        .range(0.0..=100.0)
-                        .width(176)
-                        .height(96),
-                    text!("{:.0}%", self.level).size(14),
-                ]
-                .spacing(6)
-                .align_x(alignment::Horizontal::Center),
-            )
-            .into(),
-        };
+            ),
+        ]
+        .into();
 
-        let turn = |label| button(text(label).size(16).center()).width(40);
+        let gauge: Element<'_, Message, Theme, R> = stack![
+            center(
+                gauge(0.0..=100.0, self.level)
+                    .section(HIGH..=100.0, RED)
+                    .ticks(5, 4)
+                    .label_size(14)
+                    .size(224),
+            ),
+            // Below the hub of the needle.
+            container(text!("{:.0}%", self.level).size(20))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(alignment::Horizontal::Center)
+                .padding(Padding::ZERO.top(150)),
+        ]
+        .into();
 
-        let pages = container(
-            row![
-                turn("<").on_press(Message::Previous),
-                turn(">").on_press(Message::Next),
+        let mode: Element<'_, Message, Theme, R> = center(
+            column![
+                text("Mode").size(14),
+                roller(MODES, Some(self.mode), Message::ModeSelected)
+                    .text_size(18)
+                    .width(120),
+                if self.applying > 0 {
+                    Element::from(spinner().size(28))
+                } else {
+                    Space::new().height(28).into()
+                },
             ]
-            .spacing(16),
+            .spacing(8)
+            .align_x(alignment::Horizontal::Center),
         )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_x(alignment::Horizontal::Center)
-        .align_y(alignment::Vertical::Bottom)
-        .padding(14);
+        .into();
 
-        stack![page, pages].into()
+        let history: Element<'_, Message, Theme, R> = center(
+            column![
+                text("History").size(14),
+                chart()
+                    .series(&self.history, Color::from_rgb8(0xff, 0x8a, 0x3d))
+                    .range(0.0..=100.0)
+                    .width(176)
+                    .height(96),
+                text!("{:.0}%", self.level).size(14),
+            ]
+            .spacing(6)
+            .align_x(alignment::Horizontal::Center),
+        )
+        .into();
+
+        tile_view(self.page.index(), |page| {
+            Message::PageChanged(Page::ALL[page])
+        })
+        .push(dial)
+        .push(gauge)
+        .push(mode)
+        .push(history)
+        .into()
     }
 
     fn theme(&self) -> Theme {

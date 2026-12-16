@@ -7,7 +7,7 @@ use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics_simulator::{OutputSettingsBuilder, SimulatorDisplay};
 use iced_embedded_graphics::TouchTracker;
-use iced_embedded_graphics::core::time::Instant;
+use iced_embedded_graphics::core::time::{Duration, Instant};
 use iced_embedded_graphics::core::{Point as IPoint, Size as ISize, clipboard};
 use iced_embedded_graphics::runtime::{Instance, Program};
 use round_app::extra_widgets::{ExtraWidgets, Message, Page};
@@ -74,6 +74,27 @@ impl Harness {
         self.sent.strips
     }
 
+    /// Swipes a finger from right to left (`dx < 0`) or left to right
+    /// across the middle, one sample per frame, then lets the pages settle.
+    fn swipe(&mut self, dx: f32) {
+        let (x, y) = if dx < 0.0 {
+            (195.0, 120.0)
+        } else {
+            (45.0, 120.0)
+        };
+
+        for i in 0..=4 {
+            self.touch(Some((x + dx * i as f32 / 4.0, y)));
+            let _ = self.frame();
+        }
+
+        self.touch(None);
+        let _ = self.frame();
+
+        self.now += Duration::from_millis(300);
+        let _ = self.frame();
+    }
+
     /// Touches `at` and lifts the finger.
     fn tap(&mut self, at: (f32, f32)) {
         self.touch(Some(at));
@@ -97,8 +118,8 @@ impl Harness {
     }
 }
 
-/// The center of the `>` button, in the gap at the bottom of the circle.
-const NEXT: (f32, f32) = (148.0, 210.0);
+/// A swipe to the next page, from right to left.
+const NEXT: f32 = -130.0;
 
 /// The middle of the arc's track, which has a 102 px radius.
 fn on_track(angle: f32) -> Option<(f32, f32)> {
@@ -149,11 +170,11 @@ fn turn_the_pages_and_roll_the_roller() {
     let mut h = Harness::new();
     let _ = h.frame();
 
-    h.tap(NEXT);
+    h.swipe(NEXT);
     assert_eq!(h.program().page, Page::Gauge);
     h.save("extra_gauge");
 
-    h.tap(NEXT);
+    h.swipe(NEXT);
     assert_eq!(h.program().page, Page::Mode);
     h.save("extra_mode");
 
@@ -175,7 +196,7 @@ fn turn_the_pages_and_roll_the_roller() {
     h.tap((middle.0, middle.1 - 31.0));
     assert_eq!(h.program().mode, "Comfort");
 
-    h.tap(NEXT);
+    h.swipe(NEXT);
     assert_eq!(h.program().page, Page::History);
 
     for level in [20.0, 35.0, 30.0, 60.0, 85.0, 70.0] {
@@ -187,6 +208,10 @@ fn turn_the_pages_and_roll_the_roller() {
     assert_eq!(h.program().history.len(), 6);
     h.save("extra_history");
 
-    h.tap(NEXT);
-    assert_eq!(h.program().page, Page::Dial, "the pages wrap around");
+    // There is no page after the last one.
+    h.swipe(NEXT);
+    assert_eq!(h.program().page, Page::History);
+
+    h.swipe(-NEXT);
+    assert_eq!(h.program().page, Page::Mode);
 }

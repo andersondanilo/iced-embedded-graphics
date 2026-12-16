@@ -19,6 +19,7 @@ use iced_embedded_graphics::core::{
     font, gradient, mouse, window,
 };
 use iced_embedded_graphics::extra_widgets::arc::{Mode, arc};
+use iced_embedded_graphics::extra_widgets::gauge;
 use iced_embedded_graphics::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::runtime::user_interface::Cache;
 use iced_embedded_graphics::runtime::{Instance, Program, Task, UserInterface};
@@ -542,4 +543,39 @@ fn extra_arc() {
     .align_y(alignment::Vertical::Center);
 
     assert_snapshot("extra_arc", &render(view.into(), &Theme::Dark, 250, 140));
+}
+
+#[test]
+fn extra_gauge() {
+    let view = row![
+        gauge(0.0..=120.0, 75.0)
+            .section(0.0..=30.0, Color::from_rgb8(0x40, 0x90, 0xe0))
+            .section(90.0..=120.0, Color::from_rgb8(0xe0, 0x40, 0x40))
+            .ticks(6, 3)
+            .size(130),
+        column![
+            gauge(-1.0..=1.0, -0.4)
+                .angles(Degrees(180.0), Degrees(180.0))
+                .ticks(4, 1)
+                .style(|theme: &Theme| gauge::Style {
+                    face: Some(theme.extended_palette().background.weak.color),
+                    ..gauge::default(theme)
+                })
+                .size(100),
+            gauge(0.0..=60.0, 15.0)
+                .angles(Degrees(270.0), Degrees(360.0))
+                .ticks(12, 4)
+                .labels(false)
+                .size(80),
+        ]
+        .spacing(4),
+    ]
+    .spacing(4)
+    .padding(4)
+    .align_y(alignment::Vertical::Center);
+
+    assert_snapshot(
+        "extra_gauge",
+        &render(view.into(), &Theme::Dark, 250, 200),
+    );
 }

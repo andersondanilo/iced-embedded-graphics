@@ -5,8 +5,10 @@
 //! crate's [`Renderer`](crate::Renderer), and do not need the `canvas`
 //! feature.
 pub mod arc;
+pub mod gauge;
 mod shape;
 
 pub use shape::{Cap, Path, Renderer};
 
 pub use arc::{Arc, arc};
+pub use gauge::{Gauge, gauge};

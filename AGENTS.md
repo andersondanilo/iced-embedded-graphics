@@ -111,4 +111,5 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0018](docs/adr/0018-on-screen-keyboard-as-event-synthesizing-wrapper.md) | On-screen keyboard as an event-synthesizing wrapper | Accepted, amended by 0019 |
 | [0019](docs/adr/0019-drags-on-the-content-scroll-while-the-keyboard-is-shown.md) | Drags on the content scroll while the keyboard is shown | Accepted, extended by 0020 |
 | [0020](docs/adr/0020-opt-in-drag-to-scroll-with-the-keyboard-hidden.md) | Opt-in drag to scroll with the keyboard hidden | Accepted |
-| [0021](docs/adr/0021-linear-gradients-for-quad-backgrounds.md) | Linear gradients for quad backgrounds | Accepted |
+| [0021](docs/adr/0021-linear-gradients-for-quad-backgrounds.md) | Linear gradients for quad backgrounds | Accepted, amended by 0022 |
+| [0022](docs/adr/0022-ordered-dithering-for-gradients.md) | Ordered dithering for gradients | Accepted |

@@ -32,7 +32,8 @@ with any `embedded-graphics` `DrawTarget`.
   get smooth edges with integer-only coverage math. Turn it off with
   `Renderer::with_antialiasing(false)`, e.g. for monochrome displays.
 - **Quads**: rounded corners, borders and linear gradient backgrounds
-  (`Background::Gradient`), drawn with integer math.
+  (`Background::Gradient`), drawn with integer math and dithered so they do
+  not band on RGB565.
 - **Text**: anti-aliased, proportional **Fira Sans** by default (4-bit
   glyphs pre-rendered by `tools/fontgen`, read from flash), monospaced
   `MonoFont`s for `Font::MONOSPACE`, chosen through a type-level

@@ -4,7 +4,8 @@ Date: 2026-12-15
 
 ## Status
 
-Accepted
+Accepted. Dithering is amended by
+[ADR 0022](0022-ordered-dithering-for-gradients.md).
 
 Supersedes the gradient item of
 [ADR 0011](0011-unsupported-features-shadows-gradients-rotation.md) for quad

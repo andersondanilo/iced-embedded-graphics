@@ -337,7 +337,7 @@ impl Program for KeyboardScene {
 
     fn view(&self) -> Element<'_, Message, Theme, R> {
         keyboard(center(
-            text_input("Name", "Olá")
+            text_input("Name", "Café")
                 .id("name")
                 .width(160)
                 .on_input(|_| Message::Nop),

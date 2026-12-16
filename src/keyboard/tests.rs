@@ -206,17 +206,21 @@ fn pages_type_symbols_and_accents() {
     let mut h = Harness::new(Shape::Round);
 
     h.tap_input();
-    h.type_letters("ol");
+    h.type_letters("caf");
     h.tap_key(Page::Letters, Action::Page(Page::Accents));
-    h.tap_key(Page::Accents, Action::Char('á'));
-    h.tap_key(Page::Accents, Action::Shift);
-    h.tap_key(Page::Accents, Action::Char('ç'));
+    h.tap_key(Page::Accents, Action::Char('é'));
     h.tap_key(Page::Accents, Action::Page(Page::Symbols));
     h.tap_key(Page::Symbols, Action::Char('!'));
     h.tap_key(Page::Symbols, Action::Page(Page::Letters));
-    h.type_letters("x");
+    h.tap_key(Page::Letters, Action::Space);
+    // Shift applies to accented letters too.
+    h.tap_key(Page::Letters, Action::Page(Page::Accents));
+    h.tap_key(Page::Accents, Action::Shift);
+    h.tap_key(Page::Accents, Action::Char('é'));
+    h.tap_key(Page::Accents, Action::Page(Page::Letters));
+    h.type_letters("clair");
 
-    assert_eq!(h.form().value, "oláÇ!x");
+    assert_eq!(h.form().value, "café! Éclair");
 }
 
 #[test]

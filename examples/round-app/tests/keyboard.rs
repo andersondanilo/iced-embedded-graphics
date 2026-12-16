@@ -185,8 +185,8 @@ fn fill_in_the_form_with_the_keyboard() {
     assert!(h.app().keyboard, "the keyboard is shown on focus");
     h.save("wifi_keyboard");
 
-    h.type_text(&[letter('c'), letter('a'), letter('s'), letter('a')]);
-    assert_eq!(h.app().network, "casa");
+    h.type_text(&[letter('h'), letter('o'), letter('m'), letter('e')]);
+    assert_eq!(h.app().network, "home");
     h.save("wifi_typed");
 
     // Tapping the input again (to move the cursor) keeps the keyboard.
@@ -199,9 +199,15 @@ fn fill_in_the_form_with_the_keyboard() {
     let _ = h.tap(PASSWORD);
     assert!(h.app().keyboard, "the keyboard is shown again");
 
-    h.type_text(&[SHIFT, letter('s'), letter('e'), letter('n')]);
-    h.type_text(&[letter('h'), letter('a'), PAGE, key(0, 0, 2, 20)]);
-    assert_eq!(h.app().password, "Senha1");
+    h.type_text(&[SHIFT, letter('s'), letter('e'), letter('c')]);
+    h.type_text(&[
+        letter('r'),
+        letter('e'),
+        letter('t'),
+        PAGE,
+        key(0, 0, 2, 20),
+    ]);
+    assert_eq!(h.app().password, "Secret1");
     h.save("wifi_password");
 
     // Connect is below the keyboard's top: drag the form up to reach it.
@@ -213,17 +219,17 @@ fn fill_in_the_form_with_the_keyboard() {
     // A tap (no movement) on the scrolled content presses Connect.
     let _ = h.tap(CONNECT_SCROLLED);
     assert!(!h.app().keyboard);
-    assert_eq!(h.app().connecting.as_deref(), Some("casa"));
+    assert_eq!(h.app().connecting.as_deref(), Some("home"));
     h.save("wifi_connecting");
 
-    // With the keyboard hidden the scrollable scrolls by itself: drag the
-    // nearby networks up and pick one.
-    // The drag starts on a network button and still scrolls.
+    // With the keyboard hidden, drag the nearby networks up and pick one.
+    // The drag starts on a network button and still scrolls
+    // (`drag_to_scroll`).
     h.drag((120.0, 200.0), (120.0, 40.0));
     h.save("wifi_nearby");
-    assert_eq!(h.app().network, "casa", "a drag is not a tap");
+    assert_eq!(h.app().network, "home", "a drag is not a tap");
 
     let _ = h.tap((120.0, 80.0));
-    assert_eq!(h.app().network, "Biblioteca");
+    assert_eq!(h.app().network, "Library");
     assert_eq!(h.app().connecting, None);
 }

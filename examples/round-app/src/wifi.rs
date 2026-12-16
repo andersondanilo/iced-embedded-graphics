@@ -52,14 +52,14 @@ pub enum Message {
 
 /// The networks listed under the form, as a scan would find them.
 pub const NEARBY: &[&str] = &[
-    "casa",
-    "Escritório",
-    "Café do João",
-    "Biblioteca",
-    "Vizinho 5G",
+    "home",
+    "Office",
+    "Café Corner",
+    "Library",
+    "Neighbor 5G",
     "TP-Link_2.4",
     "Hotel Lobby",
-    "Ônibus Wi-Fi",
+    "Bus Wi-Fi",
 ];
 
 impl Program for WifiSetup {

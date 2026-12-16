@@ -20,6 +20,7 @@ mod damage;
 pub mod geometry;
 #[cfg(feature = "image")]
 mod image;
+pub mod keyboard;
 mod primitive;
 mod quad;
 mod raster;

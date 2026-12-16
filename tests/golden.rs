@@ -11,18 +11,22 @@ use iced_embedded_graphics::Renderer;
 use iced_embedded_graphics::core::renderer::Style;
 use iced_embedded_graphics::core::text::Alignment;
 use iced_embedded_graphics::core::time::Instant;
+use iced_embedded_graphics::core::touch::{self, Finger};
+use iced_embedded_graphics::core::widget::operation::focusable;
 use iced_embedded_graphics::core::{
     Color, Element, Event, Font, Length, Point as IPoint, Radians, Rectangle,
     Size as ISize, alignment, clipboard, font, mouse, window,
 };
-use iced_embedded_graphics::runtime::UserInterface;
+use iced_embedded_graphics::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::runtime::user_interface::Cache;
+use iced_embedded_graphics::runtime::{Instance, Program, UserInterface};
 use iced_embedded_graphics::widget::canvas::{
     self, Frame, Geometry, LineDash, Path, Stroke, path::Arc,
 };
 use iced_embedded_graphics::widget::{
-    Theme, button, checkbox, column, container, pick_list, progress_bar, radio,
-    rich_text, row, scrollable, slider, span, text, text_input, toggler,
+    Theme, button, center, checkbox, column, container, pick_list,
+    progress_bar, radio, rich_text, row, scrollable, slider, span, text,
+    text_input, toggler,
 };
 
 use std::path::PathBuf;
@@ -315,5 +319,128 @@ fn canvas_gauge() {
     assert_snapshot(
         "canvas_gauge",
         &render(view.into(), &Theme::Dark, 160, 140),
+    );
+}
+
+/// A text input over an on-screen keyboard.
+struct KeyboardScene {
+    shape: Shape,
+    theme: Theme,
+}
+
+impl Program for KeyboardScene {
+    type Message = Message;
+    type Theme = Theme;
+    type Renderer = R;
+
+    fn update(&mut self, _message: Message) {}
+
+    fn view(&self) -> Element<'_, Message, Theme, R> {
+        keyboard(center(
+            text_input("Name", "Olá")
+                .id("name")
+                .width(160)
+                .on_input(|_| Message::Nop),
+        ))
+        .shape(self.shape)
+        .visible(true)
+        .into()
+    }
+
+    fn theme(&self) -> Theme {
+        self.theme.clone()
+    }
+}
+
+/// Focuses the input, taps the given points, then presents a frame.
+fn render_keyboard(
+    shape: Shape,
+    theme: Theme,
+    width: u32,
+    height: u32,
+    taps: &[(f32, f32)],
+) -> SimulatorDisplay<Rgb888> {
+    let mut renderer = R::new();
+    let mut instance = Instance::new(
+        KeyboardScene { shape, theme },
+        ISize::new(width as f32, height as f32),
+    );
+
+    instance.operate(&mut renderer, &mut focusable::focus("name".into()));
+
+    for &(x, y) in taps {
+        let (id, position) = (Finger(0), IPoint::new(x, y));
+
+        instance.queue_event(Event::Touch(touch::Event::FingerPressed {
+            id,
+            position,
+        }));
+        instance.queue_event(Event::Touch(touch::Event::FingerLifted {
+            id,
+            position,
+        }));
+        let _ = instance.update(&mut renderer, &mut clipboard::Null);
+    }
+
+    instance.redraw(Instant::ZERO, &mut renderer, &mut clipboard::Null);
+
+    let mut display = SimulatorDisplay::new(Size::new(width, height));
+    let mut buffer = vec![Rgb888::BLACK; width as usize * 16];
+    renderer
+        .present(&mut display, &mut buffer, instance.background_color())
+        .unwrap();
+
+    display
+}
+
+// Key centres, from the layout rules in `src/keyboard/layout.rs`.
+/// 320×240 rectangle: the first key of the bottom row (`123` on letters).
+const RECT_FIRST_BOTTOM: (f32, f32) = (41.0, 223.0);
+/// 240 round: the second key of the bottom row (`áç` on letters).
+const ROUND_SECOND_BOTTOM: (f32, f32) = (78.0, 192.0);
+/// 240 round: shift.
+const ROUND_SHIFT: (f32, f32) = (34.0, 168.0);
+
+#[test]
+fn keyboard_rectangle_letters() {
+    assert_snapshot(
+        "keyboard_rectangle_letters",
+        &render_keyboard(Shape::Rectangle, Theme::Dark, 320, 240, &[]),
+    );
+}
+
+#[test]
+fn keyboard_rectangle_symbols_light() {
+    assert_snapshot(
+        "keyboard_rectangle_symbols_light",
+        &render_keyboard(
+            Shape::Rectangle,
+            Theme::Light,
+            320,
+            240,
+            &[RECT_FIRST_BOTTOM],
+        ),
+    );
+}
+
+#[test]
+fn keyboard_round_letters() {
+    assert_snapshot(
+        "keyboard_round_letters",
+        &render_keyboard(Shape::Round, Theme::Dark, 240, 240, &[]),
+    );
+}
+
+#[test]
+fn keyboard_round_accents_shifted() {
+    assert_snapshot(
+        "keyboard_round_accents_shifted",
+        &render_keyboard(
+            Shape::Round,
+            Theme::Dark,
+            240,
+            240,
+            &[ROUND_SECOND_BOTTOM, ROUND_SHIFT],
+        ),
     );
 }

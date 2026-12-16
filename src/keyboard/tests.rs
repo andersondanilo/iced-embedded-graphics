@@ -1,0 +1,297 @@
+//! Drives a text input with the keyboard through `Instance`.
+use super::layout::Frame;
+use super::pages::{Action, Page};
+use super::{Shape, keyboard};
+use crate::Renderer;
+
+use alloc::string::String;
+use alloc::vec::Vec;
+use embedded_graphics::pixelcolor::Rgb888;
+use iced_core::time::Instant;
+use iced_core::touch::{self, Finger};
+use iced_core::widget::operation::focusable;
+use iced_core::{Element, Event, Point, Rectangle, Size, clipboard};
+use iced_runtime::{Instance, Program};
+use iced_widget::{Theme, column, text_input};
+
+type R = Renderer<Rgb888>;
+
+const WIDTH: f32 = 240.0;
+const HEIGHT: f32 = 240.0;
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Input(String),
+    Focus(bool),
+    Submit,
+}
+
+struct Form {
+    shape: Shape,
+    value: String,
+    keyboard: bool,
+    submitted: usize,
+    focus_changes: Vec<bool>,
+}
+
+impl Program for Form {
+    type Message = Message;
+    type Theme = Theme;
+    type Renderer = R;
+
+    fn update(&mut self, message: Message) {
+        match message {
+            Message::Input(value) => self.value = value,
+            Message::Focus(focused) => {
+                self.keyboard = focused;
+                self.focus_changes.push(focused);
+            }
+            Message::Submit => self.submitted += 1,
+        }
+    }
+
+    fn view(&self) -> Element<'_, Message, Theme, R> {
+        keyboard(
+            column![
+                text_input("Name", &self.value)
+                    .id("name")
+                    .on_input(Message::Input)
+                    .on_submit(Message::Submit),
+            ]
+            .padding(40),
+        )
+        .shape(self.shape)
+        .visible(self.keyboard)
+        .on_focus_change(Message::Focus)
+        .into()
+    }
+
+    fn theme(&self) -> Theme {
+        Theme::Dark
+    }
+}
+
+struct Harness {
+    instance: Instance<Form>,
+    renderer: R,
+}
+
+impl Harness {
+    fn new(shape: Shape) -> Self {
+        Self {
+            instance: Instance::new(
+                Form {
+                    shape,
+                    value: String::new(),
+                    keyboard: false,
+                    submitted: 0,
+                    focus_changes: Vec::new(),
+                },
+                Size::new(WIDTH, HEIGHT),
+            ),
+            renderer: R::new(),
+        }
+    }
+
+    fn form(&self) -> &Form {
+        self.instance.program()
+    }
+
+    fn update(&mut self) {
+        let _ = self
+            .instance
+            .update(&mut self.renderer, &mut clipboard::Null);
+    }
+
+    fn tap(&mut self, position: Point) {
+        let id = Finger(0);
+
+        self.instance
+            .queue_event(Event::Touch(touch::Event::FingerPressed {
+                id,
+                position,
+            }));
+        self.update();
+        self.instance
+            .queue_event(Event::Touch(touch::Event::FingerLifted {
+                id,
+                position,
+            }));
+        self.update();
+    }
+
+    /// Taps the input (inside the 40 px padding of the form).
+    fn tap_input(&mut self) {
+        self.tap(Point::new(60.0, 50.0));
+    }
+
+    /// Taps the first key of `page` doing `action`.
+    fn tap_key(&mut self, page: Page, action: Action) {
+        let frame = Frame::new(
+            self.form().shape,
+            Rectangle::with_size(Size::new(WIDTH, HEIGHT)),
+        );
+        let key = frame
+            .keys(page)
+            .into_iter()
+            .find(|placed| placed.key.action == action)
+            .unwrap_or_else(|| panic!("no {action:?} on {page:?}"));
+
+        self.tap(key.cell.center());
+    }
+
+    fn type_letters(&mut self, letters: &str) {
+        for c in letters.chars() {
+            self.tap_key(Page::Letters, Action::Char(c));
+        }
+    }
+}
+
+#[test]
+fn focusing_the_input_shows_the_keyboard() {
+    let mut h = Harness::new(Shape::Rectangle);
+
+    h.tap_input();
+    assert!(h.form().keyboard);
+    assert_eq!(h.form().focus_changes, [true]);
+}
+
+#[test]
+fn typing_edits_the_focused_input() {
+    for shape in [Shape::Rectangle, Shape::Round] {
+        let mut h = Harness::new(shape);
+
+        h.tap_input();
+        h.type_letters("hey");
+        assert_eq!(h.form().value, "hey", "{shape:?}");
+
+        h.tap_key(Page::Letters, Action::Backspace);
+        h.tap_key(Page::Letters, Action::Space);
+        assert_eq!(h.form().value, "he ", "{shape:?}");
+
+        // Taps on the keyboard never unfocus the input.
+        assert!(h.form().keyboard, "{shape:?}");
+        assert_eq!(h.form().focus_changes, [true], "{shape:?}");
+    }
+}
+
+#[test]
+fn shift_once_then_caps_lock() {
+    let mut h = Harness::new(Shape::Rectangle);
+
+    h.tap_input();
+    h.tap_key(Page::Letters, Action::Shift);
+    h.type_letters("ab");
+    assert_eq!(h.form().value, "Ab");
+
+    h.tap_key(Page::Letters, Action::Shift);
+    h.tap_key(Page::Letters, Action::Shift);
+    h.type_letters("cd");
+    assert_eq!(h.form().value, "AbCD");
+}
+
+#[test]
+fn pages_type_symbols_and_accents() {
+    let mut h = Harness::new(Shape::Round);
+
+    h.tap_input();
+    h.type_letters("ol");
+    h.tap_key(Page::Letters, Action::Page(Page::Accents));
+    h.tap_key(Page::Accents, Action::Char('á'));
+    h.tap_key(Page::Accents, Action::Shift);
+    h.tap_key(Page::Accents, Action::Char('ç'));
+    h.tap_key(Page::Accents, Action::Page(Page::Symbols));
+    h.tap_key(Page::Symbols, Action::Char('!'));
+    h.tap_key(Page::Symbols, Action::Page(Page::Letters));
+    h.type_letters("x");
+
+    assert_eq!(h.form().value, "oláÇ!x");
+}
+
+#[test]
+fn enter_submits_and_hide_unfocuses() {
+    let mut h = Harness::new(Shape::Rectangle);
+
+    h.tap_input();
+    h.tap_key(Page::Letters, Action::Enter);
+    assert_eq!(h.form().submitted, 1);
+    assert!(h.form().keyboard);
+
+    h.tap_key(Page::Letters, Action::Hide);
+    assert!(!h.form().keyboard);
+    assert_eq!(h.form().focus_changes, [true, false]);
+}
+
+#[test]
+fn tapping_outside_the_input_unfocuses() {
+    let mut h = Harness::new(Shape::Rectangle);
+
+    h.tap_input();
+    h.tap(Point::new(120.0, 10.0));
+    assert!(!h.form().keyboard);
+    assert_eq!(h.form().focus_changes, [true, false]);
+}
+
+#[test]
+fn tapping_a_focused_input_shows_a_hidden_keyboard() {
+    let mut h = Harness::new(Shape::Rectangle);
+
+    h.tap_input();
+    // The application hides the keyboard but the input keeps the focus.
+    h.instance.publish(Message::Focus(false));
+    h.update();
+    assert!(!h.form().keyboard);
+
+    h.tap_input();
+    assert!(h.form().keyboard);
+}
+
+#[test]
+fn sliding_off_a_key_cancels_it() {
+    let mut h = Harness::new(Shape::Rectangle);
+    let id = Finger(0);
+
+    h.tap_input();
+
+    let frame = Frame::new(
+        Shape::Rectangle,
+        Rectangle::with_size(Size::new(WIDTH, HEIGHT)),
+    );
+    let keys = frame.keys(Page::Letters);
+    let (q, w) = (keys[0].cell.center(), keys[1].cell.center());
+
+    h.instance
+        .queue_event(Event::Touch(touch::Event::FingerPressed {
+            id,
+            position: q,
+        }));
+    h.instance
+        .queue_event(Event::Touch(touch::Event::FingerMoved {
+            id,
+            position: w,
+        }));
+    h.instance
+        .queue_event(Event::Touch(touch::Event::FingerLifted {
+            id,
+            position: w,
+        }));
+    h.update();
+
+    assert_eq!(h.form().value, "");
+}
+
+#[test]
+fn the_application_can_focus_the_input() {
+    let mut h = Harness::new(Shape::Rectangle);
+
+    h.instance
+        .operate(&mut h.renderer, &mut focusable::focus("name".into()));
+    // The focus is noticed when the next frame is drawn.
+    h.instance
+        .redraw(Instant::ZERO, &mut h.renderer, &mut clipboard::Null);
+    h.update();
+    assert!(h.form().keyboard);
+
+    h.tap_key(Page::Letters, Action::Char('a'));
+    assert_eq!(h.form().value, "a");
+}

@@ -146,7 +146,8 @@ each row fits the circle. The pages are letters (tap shift once for a
 capital, twice for caps lock), digits and symbols, and accented letters; the
 hide key unfocuses the input. Put content that may not fit above the
 keyboard in a `scrollable`: dragging it scrolls without unfocusing the
-input. See ADRs 0018 and 0019.
+input. `drag_to_scroll(true)` does the same with the keyboard hidden, so a
+list of buttons scrolls from anywhere. See ADRs 0018 to 0020.
 
 ### Custom fonts
 

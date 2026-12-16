@@ -31,7 +31,8 @@ with any `embedded-graphics` `DrawTarget`.
 - **Anti-aliasing** (on by default): rounded corners, canvas paths and icons
   get smooth edges with integer-only coverage math. Turn it off with
   `Renderer::with_antialiasing(false)`, e.g. for monochrome displays.
-- **Quads**: rounded corners and borders.
+- **Quads**: rounded corners, borders and linear gradient backgrounds
+  (`Background::Gradient`), drawn with integer math.
 - **Text**: anti-aliased, proportional **Fira Sans** by default (4-bit
   glyphs pre-rendered by `tools/fontgen`, read from flash), monospaced
   `MonoFont`s for `Font::MONOSPACE`, chosen through a type-level
@@ -43,7 +44,7 @@ with any `embedded-graphics` `DrawTarget`.
 - **`image`** feature: raw pixels (`Rgb565`, `Rgb888`, `Gray8`, 1-bit...),
   RGBA, BMP and QOI, sampled from flash while drawing (no decoded copies).
 
-Not supported yet: shadows, real gradients (averaged), kerning, rotated
+Not supported yet: shadows, canvas gradients (averaged), kerning, rotated
 images/text and `text_editor`. See
 [ADR 0011](docs/adr/0011-unsupported-features-shadows-gradients-rotation.md).
 

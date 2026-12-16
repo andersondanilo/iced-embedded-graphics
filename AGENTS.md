@@ -101,7 +101,7 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0008](docs/adr/0008-no-text-editor-in-v1.md) | No text editor in the first version | Accepted |
 | [0009](docs/adr/0009-canvas-via-lyon-flattening-and-scanline-fill.md) | Canvas via lyon flattening and scanline fill | Accepted, amended by 0013 |
 | [0010](docs/adr/0010-image-formats-raw-bmp-qoi.md) | Image formats: raw, BMP and QOI | Accepted |
-| [0011](docs/adr/0011-unsupported-features-shadows-gradients-rotation.md) | Unsupported features: shadows, gradients, rotation, anti-aliasing, damage tracking | Accepted, anti-aliasing superseded by 0013, damage tracking by 0015 |
+| [0011](docs/adr/0011-unsupported-features-shadows-gradients-rotation.md) | Unsupported features: shadows, gradients, rotation, anti-aliasing, damage tracking | Accepted, anti-aliasing superseded by 0013, damage tracking by 0015, quad gradients by 0021 |
 | [0012](docs/adr/0012-use-conventional-commits.md) | Use Conventional Commits | Accepted |
 | [0013](docs/adr/0013-antialiased-geometry.md) | Anti-aliased geometry | Accepted |
 | [0014](docs/adr/0014-antialiased-proportional-default-font.md) | Anti-aliased proportional default font | Accepted |
@@ -111,3 +111,4 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0018](docs/adr/0018-on-screen-keyboard-as-event-synthesizing-wrapper.md) | On-screen keyboard as an event-synthesizing wrapper | Accepted, amended by 0019 |
 | [0019](docs/adr/0019-drags-on-the-content-scroll-while-the-keyboard-is-shown.md) | Drags on the content scroll while the keyboard is shown | Accepted, extended by 0020 |
 | [0020](docs/adr/0020-opt-in-drag-to-scroll-with-the-keyboard-hidden.md) | Opt-in drag to scroll with the keyboard hidden | Accepted |
+| [0021](docs/adr/0021-linear-gradients-for-quad-backgrounds.md) | Linear gradients for quad backgrounds | Accepted |

@@ -5,8 +5,10 @@ Date: 2026-12-15
 ## Status
 
 Accepted. The anti-aliasing item is superseded by
-[ADR 0013](0013-antialiased-geometry.md), and the damage tracking item by
-[ADR 0015](0015-damage-tracking-with-strip-fingerprints.md).
+[ADR 0013](0013-antialiased-geometry.md), the damage tracking item by
+[ADR 0015](0015-damage-tracking-with-strip-fingerprints.md), and the gradient
+item for quad backgrounds by
+[ADR 0021](0021-linear-gradients-for-quad-backgrounds.md).
 
 ## Context
 

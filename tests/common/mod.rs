@@ -5,9 +5,10 @@
 //! `target/golden/<name>.png`.
 #![allow(dead_code)]
 
-use embedded_graphics::pixelcolor::Rgb888;
+use embedded_graphics::pixelcolor::{BinaryColor, Rgb888};
 use embedded_graphics::prelude::*;
 use embedded_graphics_simulator::{OutputSettingsBuilder, SimulatorDisplay};
+use iced_embedded_graphics::DisplayColor;
 use iced_embedded_graphics::Renderer;
 use iced_embedded_graphics::core::renderer::Style;
 use iced_embedded_graphics::core::time::Instant;
@@ -60,7 +61,20 @@ pub fn render_after<Message>(
     height: u32,
     events: &[Event],
 ) -> SimulatorDisplay<Rgb888> {
-    let mut renderer = R::new();
+    render_in(view, theme, width, height, true, events)
+}
+
+/// Like [`render_after`], in any pixel color, with or without
+/// anti-aliasing.
+pub fn render_in<C: DisplayColor + From<BinaryColor>, Message>(
+    view: Element<'_, Message, Theme, Renderer<C>>,
+    theme: &Theme,
+    width: u32,
+    height: u32,
+    antialiasing: bool,
+    events: &[Event],
+) -> SimulatorDisplay<C> {
+    let mut renderer = Renderer::<C>::new().with_antialiasing(antialiasing);
     let mut interface = UserInterface::build(
         view,
         ISize::new(width as f32, height as f32),
@@ -103,14 +117,14 @@ pub fn render_after<Message>(
 
 /// Presents what `renderer` recorded in 16-row strips, like a small
 /// embedded strip buffer.
-pub fn present(
-    renderer: &R,
+pub fn present<C: DisplayColor + From<BinaryColor>>(
+    renderer: &Renderer<C>,
     width: u32,
     height: u32,
     background: iced_embedded_graphics::core::Color,
-) -> SimulatorDisplay<Rgb888> {
+) -> SimulatorDisplay<C> {
     let mut display = SimulatorDisplay::new(Size::new(width, height));
-    let mut buffer = vec![Rgb888::BLACK; width as usize * 16];
+    let mut buffer = vec![C::from(Rgb888::BLACK); width as usize * 16];
     renderer
         .present(&mut display, &mut buffer, background)
         .unwrap();
@@ -119,7 +133,10 @@ pub fn present(
 }
 
 /// Compares `display` with `tests/snapshots/<name>.png`.
-pub fn assert_snapshot(name: &str, display: &SimulatorDisplay<Rgb888>) {
+pub fn assert_snapshot<C>(name: &str, display: &SimulatorDisplay<C>)
+where
+    C: PixelColor + From<Rgb888> + Into<Rgb888>,
+{
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let expected = root.join("tests/snapshots").join(format!("{name}.png"));
     let settings = OutputSettingsBuilder::new().build();
@@ -133,7 +150,7 @@ pub fn assert_snapshot(name: &str, display: &SimulatorDisplay<Rgb888>) {
         return;
     }
 
-    let reference = SimulatorDisplay::<Rgb888>::load_png(&expected).unwrap();
+    let reference = SimulatorDisplay::<C>::load_png(&expected).unwrap();
 
     if reference.diff(display).is_some() {
         let actual = root.join("target/golden").join(format!("{name}.png"));

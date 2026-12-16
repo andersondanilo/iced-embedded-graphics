@@ -3,19 +3,22 @@
 //! widgets, and `tests/common` for running and blessing snapshots.
 mod common;
 
-use common::{R, assert_snapshot, render};
+use common::{R, assert_snapshot, render, render_in};
 use iced_embedded_graphics::core::text::Alignment;
 use iced_embedded_graphics::core::{
-    Background, Border, Color, Degrees, Font, Gradient, Length,
+    Background, Border, Color, Degrees, Element, Font, Gradient, Length,
     Point as IPoint, Radians, Rectangle, Size as ISize, alignment, font,
     gradient, mouse,
 };
+use iced_embedded_graphics::extra_widgets::{arc, bar, gauge, led};
 use iced_embedded_graphics::widget::canvas::{
     self, Frame, Geometry, LineDash, Path, Stroke, path::Arc,
 };
 use iced_embedded_graphics::widget::{
-    Theme, column, container, rich_text, row, scrollable, span, text,
+    Theme, checkbox, column, container, progress_bar, rich_text, row,
+    scrollable, span, text, toggler,
 };
+use iced_embedded_graphics::{DisplayColor, Renderer};
 
 /// The scenes publish no messages.
 #[derive(Debug, Clone)]
@@ -250,4 +253,106 @@ fn gradient_backgrounds() {
         "gradient_backgrounds",
         &render::<Message>(view.into(), &Theme::Dark, 222, 156),
     );
+}
+
+/// A bit of everything, in any pixel color: gradients (dithered for the
+/// color), text, iced widgets and extra widgets.
+fn everything<'a, C: DisplayColor + 'a>()
+-> Element<'a, Message, Theme, Renderer<C>> {
+    let gradient = Gradient::Linear(
+        gradient::Linear::new(Degrees(90.0))
+            .add_stop(0.0, Color::from_rgb8(0x1d, 0x2b, 0x64))
+            .add_stop(1.0, Color::from_rgb8(0xf8, 0xcd, 0xda)),
+    );
+
+    column![
+        container(text("Gradient").size(12))
+            .padding(4)
+            .width(Length::Fill)
+            .style(move |_| container::Style {
+                background: Some(Background::Gradient(gradient)),
+                border: Border {
+                    radius: 6.0.into(),
+                    ..Border::default()
+                },
+                text_color: Some(Color::WHITE),
+                ..container::Style::default()
+            }),
+        row![
+            checkbox(true).label("On").on_toggle(|_| unreachable!()),
+            toggler(true).on_toggle(|_| unreachable!()),
+        ]
+        .spacing(8)
+        .align_y(alignment::Vertical::Center),
+        progress_bar(0.0..=1.0, 0.6).girth(6),
+        row![
+            arc(0.0..=1.0, 0.7).thickness(6).knob(false).size(48),
+            gauge(0.0..=100.0, 40.0).labels(false).size(48),
+            led().size(20),
+            bar(0.0..=1.0, 0.8).start(0.3).vertical().length(40),
+        ]
+        .spacing(8)
+        .align_y(alignment::Vertical::Center),
+    ]
+    .spacing(6)
+    .padding(6)
+    .into()
+}
+
+#[test]
+fn rgb565() {
+    use embedded_graphics::pixelcolor::Rgb565;
+
+    assert_snapshot(
+        "rgb565",
+        &render_in::<Rgb565, _>(
+            everything(),
+            &Theme::Dark,
+            200,
+            150,
+            true,
+            &redraw(),
+        ),
+    );
+}
+
+#[test]
+fn binary_color() {
+    use embedded_graphics::pixelcolor::BinaryColor;
+
+    use iced_embedded_graphics::core::theme::Palette;
+
+    // Monochrome displays draw without anti-aliasing, with a black and
+    // white theme: lighter shades of it become white, darker ones black.
+    let mono = Theme::custom(
+        "Mono",
+        Palette {
+            background: Color::WHITE,
+            text: Color::BLACK,
+            primary: Color::BLACK,
+            success: Color::BLACK,
+            warning: Color::BLACK,
+            danger: Color::BLACK,
+        },
+    );
+
+    assert_snapshot(
+        "binary_color",
+        &render_in::<BinaryColor, _>(
+            everything(),
+            &mono,
+            200,
+            150,
+            false,
+            &redraw(),
+        ),
+    );
+}
+
+/// A redraw request, so that widgets compute their status.
+fn redraw() -> [iced_embedded_graphics::core::Event; 1] {
+    use iced_embedded_graphics::core::time::Instant;
+    use iced_embedded_graphics::core::{Event, window};
+
+    [Event::Window(window::Event::RedrawRequested(Instant::ZERO))]
 }

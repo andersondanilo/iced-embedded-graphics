@@ -56,6 +56,10 @@ to the TTFs and the generated `.egf` files.
 Before changing golden snapshots, look at the generated PNGs and make sure the
 change is intended.
 
+Every widget has a code sample and a golden snapshot in the README's
+**Widget gallery** (ADR 0026): a new widget, or a change to how one looks or
+is used, updates its gallery entry in the same change.
+
 ### Working against a local iced-nostd checkout
 
 Add this to the workspace `Cargo.toml` temporarily (do not commit it; for
@@ -126,3 +130,4 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0023](docs/adr/0023-tasks-and-subscriptions-from-iced-nostd.md) | Tasks and subscriptions from iced-nostd | Accepted |
 | [0024](docs/adr/0024-extra-widgets-drawn-with-a-shape-renderer.md) | Extra widgets drawn with a shape renderer | Accepted, amended by 0025 |
 | [0025](docs/adr/0025-keyboard-among-the-extra-widgets.md) | The keyboard among the extra widgets | Accepted |
+| [0026](docs/adr/0026-every-widget-in-the-readme-widget-gallery.md) | Every widget in the README widget gallery | Accepted |

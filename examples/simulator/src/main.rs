@@ -5,7 +5,8 @@
 //! cargo run -p simulator
 //! ```
 //!
-//! Click and drag with the mouse; close the window or press Escape to quit.
+//! Click and drag with the mouse; click the room name to type it with the
+//! on-screen keyboard. Close the window or press Escape to quit.
 //! The display is presented in 16-row strips with damage tracking, like on
 //! a microcontroller.
 use embedded_graphics::pixelcolor::{Rgb565, RgbColor};
@@ -20,13 +21,14 @@ use iced_embedded_graphics::core::{
     Element, Event, Length, Point as IPoint, Radians, Rectangle, Size as ISize,
     alignment, clipboard, mouse, text,
 };
+use iced_embedded_graphics::keyboard::keyboard;
 use iced_embedded_graphics::runtime::{Instance, Program};
 use iced_embedded_graphics::widget::canvas::{
     self, Cache, Frame, Path, Stroke,
 };
 use iced_embedded_graphics::widget::{
     Theme, button, checkbox, column, container, progress_bar, row, slider,
-    toggler,
+    text_input, toggler,
 };
 
 const WIDTH: u32 = 320;
@@ -36,6 +38,8 @@ const STRIP_ROWS: usize = 16;
 type R = Renderer<Rgb565>;
 
 struct Thermostat {
+    room: String,
+    keyboard: bool,
     target: f32,
     heating: bool,
     eco: bool,
@@ -44,6 +48,8 @@ struct Thermostat {
 
 #[derive(Debug, Clone)]
 enum Message {
+    RoomChanged(String),
+    Keyboard(bool),
     TargetChanged(f32),
     HeatingToggled(bool),
     EcoToggled(bool),
@@ -57,6 +63,8 @@ impl Program for Thermostat {
 
     fn update(&mut self, message: Message) {
         match message {
+            Message::RoomChanged(room) => self.room = room,
+            Message::Keyboard(visible) => self.keyboard = visible,
             Message::TargetChanged(target) => {
                 self.target = target;
                 self.gauge.clear();
@@ -72,6 +80,9 @@ impl Program for Thermostat {
 
     fn view(&self) -> Element<'_, Message, Theme, R> {
         let controls = column![
+            text_input("Room name", &self.room)
+                .on_input(Message::RoomChanged)
+                .on_submit(Message::Keyboard(false)),
             iced_embedded_graphics::widget::text!(
                 "Target {:.1}°C",
                 self.target
@@ -91,7 +102,7 @@ impl Program for Thermostat {
         .spacing(10)
         .width(Length::Fill);
 
-        container(
+        let screen = container(
             row![
                 controls,
                 canvas::Canvas::new(self)
@@ -100,8 +111,14 @@ impl Program for Thermostat {
             ]
             .spacing(10),
         )
-        .padding(10)
-        .into()
+        .padding(10);
+
+        // Shown while the room name is focused; Enter or the hide key
+        // closes it.
+        keyboard(screen)
+            .visible(self.keyboard)
+            .on_focus_change(Message::Keyboard)
+            .into()
     }
 
     fn theme(&self) -> Theme {
@@ -178,6 +195,8 @@ fn main() {
     let mut renderer = R::new();
     let mut instance = Instance::new(
         Thermostat {
+            room: String::from("Living room"),
+            keyboard: false,
             target: 21.0,
             heating: true,
             eco: false,

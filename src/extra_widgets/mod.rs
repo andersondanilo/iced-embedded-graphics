@@ -8,9 +8,11 @@ pub mod arc;
 pub mod gauge;
 pub mod led;
 mod shape;
+pub mod spinner;
 
 pub use shape::{Cap, Path, Renderer};
 
 pub use arc::{Arc, arc};
 pub use gauge::{Gauge, gauge};
 pub use led::{Led, led};
+pub use spinner::{Spinner, spinner};

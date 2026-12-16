@@ -19,7 +19,7 @@ use iced_embedded_graphics::core::{
     font, gradient, mouse, window,
 };
 use iced_embedded_graphics::extra_widgets::arc::{Mode, arc};
-use iced_embedded_graphics::extra_widgets::{gauge, led};
+use iced_embedded_graphics::extra_widgets::{gauge, led, spinner};
 use iced_embedded_graphics::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::runtime::user_interface::Cache;
 use iced_embedded_graphics::runtime::{Instance, Program, Task, UserInterface};
@@ -49,6 +49,18 @@ fn render(
     width: u32,
     height: u32,
 ) -> SimulatorDisplay<Rgb888> {
+    render_at(view, theme, width, height, &[Instant::ZERO])
+}
+
+/// Like [`render`], with a redraw request at each of `frames` (for
+/// animations).
+fn render_at(
+    view: Element<'_, Message, Theme, R>,
+    theme: &Theme,
+    width: u32,
+    height: u32,
+    frames: &[Instant],
+) -> SimulatorDisplay<Rgb888> {
     let mut renderer = R::new();
     let mut interface = UserInterface::build(
         view,
@@ -58,8 +70,12 @@ fn render(
     );
 
     let mut messages = Vec::new();
+    let events: Vec<Event> = frames
+        .iter()
+        .map(|&now| Event::Window(window::Event::RedrawRequested(now)))
+        .collect();
     let _ = interface.update(
-        &[Event::Window(window::Event::RedrawRequested(Instant::ZERO))],
+        &events,
         mouse::Cursor::Unavailable,
         &mut renderer,
         &mut clipboard::Null,
@@ -600,4 +616,40 @@ fn leds<'a>() -> Element<'a, Message, Theme, R> {
 fn extra_led() {
     assert_snapshot("extra_led_dark", &render(leds(), &Theme::Dark, 160, 40));
     assert_snapshot("extra_led_light", &render(leds(), &Theme::Light, 160, 40));
+}
+
+#[test]
+fn extra_spinner() {
+    let spinners = || {
+        row![
+            spinner(),
+            spinner().size(48).thickness(6),
+            spinner().size(48).arc_length(Degrees(200.0)).style(
+                |theme: &Theme| spinner::Style {
+                    track: None,
+                    ..spinner::default(theme)
+                }
+            ),
+        ]
+        .spacing(6)
+        .padding(4)
+        .align_y(alignment::Vertical::Center)
+        .into()
+    };
+
+    assert_snapshot(
+        "extra_spinner_start",
+        &render(spinners(), &Theme::Dark, 160, 56),
+    );
+    // A quarter of a turn later.
+    assert_snapshot(
+        "extra_spinner_quarter",
+        &render_at(
+            spinners(),
+            &Theme::Dark,
+            160,
+            56,
+            &[Instant::ZERO, Instant::from_millis(250)],
+        ),
+    );
 }

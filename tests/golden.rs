@@ -417,7 +417,7 @@ fn render_keyboard(
     display
 }
 
-// Key centres, from the layout rules in `src/keyboard/layout.rs`.
+// Key centres, from the layout rules in `src/extra_widgets/keyboard/layout.rs`.
 /// 320×240 rectangle: the first key of the bottom row (`123` on letters).
 const RECT_FIRST_BOTTOM: (f32, f32) = (41.0, 223.0);
 /// 240 round: the second key of the bottom row (`áç` on letters).

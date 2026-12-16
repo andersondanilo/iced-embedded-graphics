@@ -21,11 +21,10 @@ with any `embedded-graphics` `DrawTarget`.
   frame, which matters a lot on SPI displays.
 - **Touch input**: `TouchTracker` turns polled touch controller samples
   (CST816, FT6236, XPT2046...) into iced touch events.
-- **On-screen keyboard**: `keyboard(content)` types into `text_input` by
-  touch, on rectangular and round screens, with symbols and accented letters.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
-  `arc`, `gauge`, `led`, `spinner`, `roller` and `chart`, without the
-  `canvas` feature.
+  `arc`, `gauge`, `led`, `spinner`, `roller`, `chart` and an on-screen
+  `keyboard` that types into `text_input` by touch, on rectangular and round
+  screens. See the [widget gallery](#widget-gallery).
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
   `Rgb888` (`Rgb565`, `Rgb888`, `Gray8`, `BinaryColor`...), with alpha
   blending in the strip buffer.
@@ -150,7 +149,254 @@ fn subscription(&self) -> Subscription<Message> {
 timer is due; async loops (e.g. Embassy) can also wait on
 `instance.poll(cx)`.
 
-### On-screen keyboard
+### Custom fonts
+
+Pick other bundled sizes, or your own EGF fonts generated with
+`tools/fontgen`, with a `FontProvider`:
+
+```rust,ignore
+use iced_embedded_graphics::fonts::fira_sans;
+use iced_embedded_graphics::{Face, FontProvider, GrayFont, Renderer, closest};
+use iced_embedded_graphics::core::{Font, Pixels};
+
+static MY_ICONS: GrayFont = GrayFont::new(include_bytes!("my-icons-24.egf"));
+
+struct MyFonts;
+
+impl FontProvider for MyFonts {
+    fn resolve(font: Font, size: Pixels) -> Face {
+        if font == Font::with_name("icons") {
+            return Face::Gray(&MY_ICONS);
+        }
+
+        // Only these sizes are linked into the binary.
+        Face::Gray(closest(&[&fira_sans::REGULAR_16, &fira_sans::REGULAR_32], size))
+    }
+}
+
+type R = Renderer<embedded_graphics::pixelcolor::Rgb565, MyFonts>;
+```
+
+`embedded-graphics` `MonoFont`s work too: `Face::Mono(&FONT_6X10)`.
+
+## Widget gallery
+
+Each screenshot is a golden snapshot rendered by
+[`tests/golden.rs`](tests/golden.rs) from the code next to it (dark theme
+unless noted), so it shows what the widgets look like today. `Message::*`
+stand for your own messages.
+
+### iced widgets
+
+Text, buttons, checkboxes, radios, togglers, sliders, progress bars, text
+inputs, pick lists, scrollables, containers and the rest of iced-nostd work
+as in iced:
+
+```rust,ignore
+use iced_embedded_graphics::widget::{
+    button, checkbox, column, pick_list, progress_bar, radio, row, slider, text,
+    text_input, toggler,
+};
+
+column![
+    text("Widgets").size(20),
+    row![
+        button("OK").on_press(Message::Ok),
+        button("Off"),
+        checkbox(true).label("On").on_toggle(Message::On),
+        checkbox(false).label("Off").on_toggle(Message::Off),
+    ]
+    .spacing(6),
+    row![
+        radio("A", 1, Some(1), Message::Choice),
+        radio("B", 2, Some(1), Message::Choice),
+        toggler(true).on_toggle(Message::Power),
+        toggler(false).on_toggle(Message::Light),
+    ]
+    .spacing(8),
+    slider(0.0..=100.0, 30.0, Message::Volume),
+    progress_bar(0.0..=100.0, 70.0),
+    text_input("Placeholder", "").on_input(Message::Search),
+    text_input("", "Hello").on_input(Message::Name),
+    pick_list(["One", "Two"], Some("One"), Message::Pick),
+]
+.spacing(6)
+.padding(6)
+```
+
+| `Theme::Dark` | `Theme::Light` | `canvas` (feature) |
+|---|---|---|
+| ![iced widgets, dark](tests/snapshots/widgets_dark.png) | ![iced widgets, light](tests/snapshots/widgets_light.png) | ![canvas gauge](tests/snapshots/canvas_gauge.png) |
+
+### Extra widgets
+
+[`extra_widgets`](src/extra_widgets/mod.rs) adds widgets that iced lacks,
+inspired by [LVGL](https://lvgl.io/docs/open/widgets):
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::{
+    arc, chart, gauge, keyboard, led, roller, spinner,
+};
+```
+
+They draw arcs and circles as filled paths with vertices on a fixed angle
+grid, so damage tracking only resends the strips around what changed, and
+they do not need the `canvas` feature (ADR 0024). Custom widgets can draw
+the same shapes with `extra_widgets::Path` and the `extra_widgets::Renderer`
+trait. Each widget has a `style` method and a `Catalog` like iced widgets.
+
+#### Arc
+
+A value along a circular track, dragged with a finger. The indicator starts
+at the minimum (normal), at the maximum (`Mode::Reverse`) or in the middle
+(`Mode::Symmetrical`); the knob is optional.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::arc::{Mode, arc};
+
+row![
+    stack![
+        arc(0.0..=100.0, 65.0).on_change(Message::Level).size(100),
+        center(text("65").size(24)),
+    ],
+    column![
+        arc(-50.0..=50.0, 20.0).mode(Mode::Symmetrical).thickness(6).size(60),
+        arc(0.0..=1.0, 0.3).mode(Mode::Reverse).knob(false).size(60),
+    ],
+    // A full ring starting at the top.
+    arc(0.0..=1.0, 0.75)
+        .angles(Degrees(270.0), Degrees(360.0))
+        .thickness(14)
+        .knob(false)
+        .size(70),
+]
+```
+
+![arc](tests/snapshots/extra_arc.png)
+
+#### Gauge
+
+A round scale with major and minor ticks, labels, colored sections and a
+needle.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::gauge;
+
+row![
+    gauge(0.0..=120.0, 75.0)
+        .section(0.0..=30.0, BLUE)
+        .section(90.0..=120.0, RED)
+        .ticks(6, 3)
+        .size(130),
+    column![
+        // A half circle with a dial face.
+        gauge(-1.0..=1.0, -0.4)
+            .angles(Degrees(180.0), Degrees(180.0))
+            .ticks(4, 1)
+            .style(|theme: &Theme| gauge::Style {
+                face: Some(theme.extended_palette().background.weak.color),
+                ..gauge::default(theme)
+            })
+            .size(100),
+        // A clock-like full turn without labels.
+        gauge(0.0..=60.0, 15.0)
+            .angles(Degrees(270.0), Degrees(360.0))
+            .ticks(12, 4)
+            .labels(false)
+            .size(80),
+    ],
+]
+```
+
+![gauge](tests/snapshots/extra_gauge.png)
+
+#### LED
+
+A round light that glows, dims or goes dark.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::led;
+
+row![
+    led(),
+    led().size(24),
+    led().size(32).color(RED),
+    led().size(32).color(RED).brightness(0.5),
+    led().size(32).color(RED).on(false),
+]
+```
+
+| `Theme::Dark` | `Theme::Light` |
+|---|---|
+| ![leds, dark](tests/snapshots/extra_led_dark.png) | ![leds, light](tests/snapshots/extra_led_light.png) |
+
+#### Spinner
+
+An arc that turns while something is busy. It animates on its own from the
+runtime's redraw requests.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::spinner;
+
+row![
+    spinner(),
+    spinner().size(48).thickness(6),
+    spinner()
+        .size(48)
+        .arc_length(Degrees(200.0))
+        .style(|theme: &Theme| spinner::Style {
+            track: None,
+            ..spinner::default(theme)
+        }),
+]
+```
+
+| First frame | 250 ms later |
+|---|---|
+| ![spinners, first frame](tests/snapshots/extra_spinner_start.png) | ![spinners, a quarter turn later](tests/snapshots/extra_spinner_quarter.png) |
+
+#### Roller
+
+A scroll wheel of options with the selected one in the middle: drag and
+lift, tap an option around the middle, or use the mouse wheel.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::roller;
+
+row![
+    roller(&MONTHS, Some(&"May"), Message::Month).visible_rows(5),
+    roller(&HOURS, Some(&0), Message::Hour).text_size(20),
+    roller(&MONTHS, None, Message::Month).width(Length::Fill),
+]
+```
+
+![roller](tests/snapshots/extra_roller.png)
+
+#### Chart
+
+Series of values as lines or grouped bars over division lines. Values that
+are not finite leave a gap; the range is fixed or follows the values.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::chart;
+use iced_embedded_graphics::extra_widgets::chart::Kind;
+
+column![
+    chart().series(&temperatures, ORANGE).range(15.0..=25.0).height(70),
+    row![
+        chart().series(&humidity, BLUE).line_width(1).divisions(2, 0),
+        chart()
+            .kind(Kind::Bar)
+            .series(&bars, ORANGE)
+            .series(&other, BLUE)
+            .divisions(1, 0),
+    ],
+]
+```
+
+![chart](tests/snapshots/extra_chart.png)
+
+#### On-screen keyboard
 
 Wrap the whole screen with `keyboard` and show it while a text input is
 focused. Taps on its keys reach the focused `text_input` as keyboard events,
@@ -185,64 +431,13 @@ keyboard in a `scrollable`: dragging it scrolls without unfocusing the
 input. `drag_to_scroll(true)` does the same with the keyboard hidden, so a
 list of buttons scrolls from anywhere. See ADRs 0018 to 0020.
 
-### Extra widgets
+| `Shape::Rectangle` | Symbols, `Theme::Light` |
+|---|---|
+| ![rectangular keyboard](tests/snapshots/keyboard_rectangle_letters.png) | ![rectangular keyboard, symbols](tests/snapshots/keyboard_rectangle_symbols_light.png) |
 
-`extra_widgets` adds LVGL-style widgets that iced lacks. They draw their
-arcs and circles as filled paths with vertices on a fixed angle grid, so
-damage tracking only resends the strips around the parts that changed (ADR
-0024).
-
-```rust,ignore
-use iced_embedded_graphics::extra_widgets::{arc, chart, gauge, led, roller, spinner};
-
-column![
-    // A value along a circular track, dragged with a finger.
-    arc(0.0..=100.0, self.level).on_change(Message::Level).step(1.0).size(160),
-    // A round scale with ticks, labels, a red zone and a needle.
-    gauge(0.0..=120.0, self.speed).section(90.0..=120.0, RED).size(120),
-    // A light that glows, dims or goes dark.
-    row![led().on(self.online), led().color(RED).brightness(0.5)],
-    // A turning arc, animated from redraw requests.
-    spinner().size(32),
-    // A scroll wheel picker: drag, tap or use the mouse wheel.
-    roller(&MODES, Some(&self.mode), Message::Mode).visible_rows(3),
-    // Lines or bars over a grid.
-    chart().series(&self.history, ORANGE).range(0.0..=100.0).height(80),
-]
-```
-
-Custom widgets can draw the same shapes with `extra_widgets::Path` and the
-`extra_widgets::Renderer` trait.
-
-### Custom fonts
-
-Pick other bundled sizes, or your own EGF fonts generated with
-`tools/fontgen`, with a `FontProvider`:
-
-```rust,ignore
-use iced_embedded_graphics::fonts::fira_sans;
-use iced_embedded_graphics::{Face, FontProvider, GrayFont, Renderer, closest};
-use iced_embedded_graphics::core::{Font, Pixels};
-
-static MY_ICONS: GrayFont = GrayFont::new(include_bytes!("my-icons-24.egf"));
-
-struct MyFonts;
-
-impl FontProvider for MyFonts {
-    fn resolve(font: Font, size: Pixels) -> Face {
-        if font == Font::with_name("icons") {
-            return Face::Gray(&MY_ICONS);
-        }
-
-        // Only these sizes are linked into the binary.
-        Face::Gray(closest(&[&fira_sans::REGULAR_16, &fira_sans::REGULAR_32], size))
-    }
-}
-
-type R = Renderer<embedded_graphics::pixelcolor::Rgb565, MyFonts>;
-```
-
-`embedded-graphics` `MonoFont`s work too: `Face::Mono(&FONT_6X10)`.
+| `Shape::Round` | Accented letters, shifted |
+|---|---|
+| ![round keyboard](tests/snapshots/keyboard_round_letters.png) | ![round keyboard, accents](tests/snapshots/keyboard_round_accents_shifted.png) |
 
 ## Examples
 

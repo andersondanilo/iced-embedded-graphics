@@ -19,7 +19,10 @@ use iced_embedded_graphics::core::{
     font, gradient, mouse, window,
 };
 use iced_embedded_graphics::extra_widgets::arc::{Mode, arc};
-use iced_embedded_graphics::extra_widgets::{gauge, led, roller, spinner};
+use iced_embedded_graphics::extra_widgets::chart::Kind;
+use iced_embedded_graphics::extra_widgets::{
+    chart, gauge, led, roller, spinner,
+};
 use iced_embedded_graphics::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::runtime::user_interface::Cache;
 use iced_embedded_graphics::runtime::{Instance, Program, Task, UserInterface};
@@ -687,5 +690,41 @@ fn extra_roller() {
     assert_snapshot(
         "extra_roller",
         &render(view.into(), &Theme::Dark, 260, 150),
+    );
+}
+
+#[test]
+fn extra_chart() {
+    let orange = Color::from_rgb8(0xff, 0x8a, 0x3d);
+    let blue = Color::from_rgb8(0x40, 0x90, 0xe0);
+    let temperatures = [18.0, 18.5, 19.4, 21.0, 22.3, 21.8, 20.6, 19.9, 21.2];
+    let humidity = [62.0, 60.0, f32::NAN, 55.0, 51.0, 49.0, 52.0, 58.0, 61.0];
+    let bars = [3.0, -2.0, 5.0, 4.0, -1.0, 2.5];
+    let other = [1.0, 2.0, 4.0, 3.5, 2.0, 0.5];
+
+    let view = column![
+        chart()
+            .series(&temperatures, orange)
+            .range(15.0..=25.0)
+            .height(70),
+        row![
+            chart()
+                .series(&humidity, blue)
+                .line_width(1)
+                .divisions(2, 0),
+            chart()
+                .kind(Kind::Bar)
+                .series(&bars, orange)
+                .series(&other, blue)
+                .divisions(1, 0),
+        ]
+        .spacing(4),
+    ]
+    .spacing(4)
+    .padding(4);
+
+    assert_snapshot(
+        "extra_chart",
+        &render(view.into(), &Theme::Dark, 240, 190),
     );
 }

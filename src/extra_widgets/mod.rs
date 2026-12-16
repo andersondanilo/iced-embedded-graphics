@@ -5,6 +5,7 @@
 //! crate's [`Renderer`](crate::Renderer), and do not need the `canvas`
 //! feature.
 pub mod arc;
+pub mod chart;
 pub mod gauge;
 pub mod led;
 pub mod roller;
@@ -14,6 +15,7 @@ pub mod spinner;
 pub use shape::{Cap, Path, Renderer};
 
 pub use arc::{Arc, arc};
+pub use chart::{Chart, chart};
 pub use gauge::{Gauge, gauge};
 pub use led::{Led, led};
 pub use roller::{Roller, roller};

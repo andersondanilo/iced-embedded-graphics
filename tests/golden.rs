@@ -19,7 +19,7 @@ use iced_embedded_graphics::core::{
     font, gradient, mouse, window,
 };
 use iced_embedded_graphics::extra_widgets::arc::{Mode, arc};
-use iced_embedded_graphics::extra_widgets::gauge;
+use iced_embedded_graphics::extra_widgets::{gauge, led};
 use iced_embedded_graphics::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::runtime::user_interface::Cache;
 use iced_embedded_graphics::runtime::{Instance, Program, Task, UserInterface};
@@ -578,4 +578,26 @@ fn extra_gauge() {
         "extra_gauge",
         &render(view.into(), &Theme::Dark, 250, 200),
     );
+}
+
+fn leds<'a>() -> Element<'a, Message, Theme, R> {
+    let red = Color::from_rgb8(0xff, 0x40, 0x40);
+
+    row![
+        led(),
+        led().size(24),
+        led().size(32).color(red),
+        led().size(32).color(red).brightness(0.5),
+        led().size(32).color(red).on(false),
+    ]
+    .spacing(6)
+    .padding(4)
+    .align_y(alignment::Vertical::Center)
+    .into()
+}
+
+#[test]
+fn extra_led() {
+    assert_snapshot("extra_led_dark", &render(leds(), &Theme::Dark, 160, 40));
+    assert_snapshot("extra_led_light", &render(leds(), &Theme::Light, 160, 40));
 }

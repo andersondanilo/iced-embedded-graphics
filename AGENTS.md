@@ -45,13 +45,16 @@ cargo test -p round-app                      # drives the round UI with touch ev
 cargo run -p fontgen                         # regenerate src/text/fonts/*.egf
 cargo check --target riscv32imc-unknown-none-elf --features canvas,image
 cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
+tools/size-budget.py target/riscv32imc-unknown-none-elf/release/riscv-smoke --text 145000 --rodata 192000
 ```
 
 Examples and `tools/fontgen` are not default workspace members: build them
 with `-p`. Board firmware (`examples/esp32-2424s012`) is a standalone crate
 excluded from the workspace (ADR 0016): build it from its own directory. The bundled fonts are Fira Sans (SIL OFL 1.1); keep `OFL.txt` next
 to the TTFs and the generated `.egf` files.
-`riscv-smoke` only builds for `riscv32imc-unknown-none-elf`.
+`riscv-smoke` only builds for `riscv32imc-unknown-none-elf`. CI checks its
+flash size, and the firmware's, against budgets in `.github/workflows/ci.yml`:
+raise them on purpose, in the change that needs it.
 
 Before changing golden snapshots, look at the generated PNGs and make sure the
 change is intended.

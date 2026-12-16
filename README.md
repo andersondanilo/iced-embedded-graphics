@@ -648,8 +648,9 @@ cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 ![extra widgets tour (`--app extra-widgets`)](examples/round-app/extra-widgets.png)
 
 The bare-metal smoke binary links a full demo (text, icons, canvas, image) at
-about **122 KB `.text` + 174 KB `.rodata`** in release (≈120 KB of that is
-the default anti-aliased fonts).
+about **134 KB `.text` + 179 KB `.rodata`** in release (≈120 KB of that is
+the default anti-aliased fonts). CI fails when it, or the ESP32-2424S012
+firmware, grows past a budget (`tools/size-budget.py`).
 
 ## Development
 

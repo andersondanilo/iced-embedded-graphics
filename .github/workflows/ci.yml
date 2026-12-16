@@ -39,6 +39,11 @@ jobs:
       - run: cargo check --target riscv32imc-unknown-none-elf
       - run: cargo check --target riscv32imc-unknown-none-elf --features canvas,image
       - run: cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
+      # Flash size: fail when the library grows much (raise on purpose).
+      - run: >
+          tools/size-budget.py
+          target/riscv32imc-unknown-none-elf/release/riscv-smoke
+          --text 145000 --rodata 192000
 
   # The standalone ESP32-2424S012 firmware (ADR 0016).
   firmware:
@@ -47,3 +52,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo build --release
         working-directory: examples/esp32-2424s012
+      - run: >
+          tools/size-budget.py
+          examples/esp32-2424s012/target/riscv32imc-unknown-none-elf/release/esp32-2424s012
+          --text 180000 --rodata 250000

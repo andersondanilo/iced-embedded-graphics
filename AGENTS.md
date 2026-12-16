@@ -110,3 +110,4 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0015](docs/adr/0015-damage-tracking-with-strip-fingerprints.md) | Damage tracking with strip fingerprints | Accepted, amended by 0017 |
 | [0016](docs/adr/0016-board-examples-as-standalone-crates.md) | Board examples as standalone crates | Accepted |
 | [0017](docs/adr/0017-per-strip-polygon-fingerprints.md) | Per-strip polygon fingerprints | Accepted |
+| [0018](docs/adr/0018-on-screen-keyboard-as-event-synthesizing-wrapper.md) | On-screen keyboard as an event-synthesizing wrapper | Accepted |

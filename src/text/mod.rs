@@ -37,6 +37,10 @@ pub(crate) mod icon {
     pub const SCROLL_LEFT: char = '\u{F0D9}';
     pub const SCROLL_RIGHT: char = '\u{F0DA}';
     pub const ICED_LOGO: char = '\u{F0E7}';
+    pub const BACKSPACE: char = '\u{F55A}';
+    pub const SHIFT: char = '\u{F062}';
+    pub const SHIFT_LOCK: char = '\u{F0AA}';
+    pub const ENTER: char = '\u{F3BE}';
 }
 
 impl<C: DisplayColor, F: FontProvider> text::Renderer for Renderer<C, F> {

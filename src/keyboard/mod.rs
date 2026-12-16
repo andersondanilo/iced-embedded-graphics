@@ -44,6 +44,8 @@ pub use pages::{Page, Shift};
 use layout::{Frame, Placed};
 use pages::Action;
 
+use crate::pointer::{Pointer, pointer};
+
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec;
@@ -543,41 +545,6 @@ fn changes_focus(event: &Event) -> bool {
 /// The layout of the content: the only child of the keyboard's layout.
 fn content_layout(layout: Layout<'_>) -> Layout<'_> {
     layout.children().next().expect("the content layout")
-}
-
-/// The position of a touch or left button event, and whether it is a
-/// press, a move or a release.
-enum Pointer {
-    Pressed(Point),
-    Moved(Point),
-    Released(Option<Point>),
-}
-
-fn pointer(event: &Event, cursor: mouse::Cursor) -> Option<Pointer> {
-    Some(match event {
-        Event::Touch(touch::Event::FingerPressed { position, .. }) => {
-            Pointer::Pressed(*position)
-        }
-        Event::Touch(touch::Event::FingerMoved { position, .. }) => {
-            Pointer::Moved(*position)
-        }
-        Event::Touch(touch::Event::FingerLifted { position, .. }) => {
-            Pointer::Released(Some(*position))
-        }
-        Event::Touch(touch::Event::FingerLost { .. }) => {
-            Pointer::Released(None)
-        }
-        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-            Pointer::Pressed(cursor.position()?)
-        }
-        Event::Mouse(mouse::Event::CursorMoved { position }) => {
-            Pointer::Moved(*position)
-        }
-        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
-            Pointer::Released(cursor.position())
-        }
-        _ => return None,
-    })
 }
 
 impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer>

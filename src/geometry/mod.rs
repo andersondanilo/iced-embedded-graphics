@@ -4,17 +4,12 @@ mod stroke;
 
 pub use frame::Frame;
 
-use crate::color::{DisplayColor, Paint};
+use crate::color::DisplayColor;
 use crate::convert;
-use crate::primitive::{Polygon, Primitive};
-use crate::raster::polygon::{ONE, bounds};
 use crate::renderer::Renderer;
 use crate::text::FontProvider;
 
 use alloc::rc::Rc;
-use alloc::vec::Vec;
-use embedded_graphics::geometry::Point;
-use embedded_graphics::primitives::Rectangle;
 use iced_core::text::Renderer as _;
 use iced_core::{Color, text};
 use iced_graphics::cache::{Cached, Group};
@@ -64,10 +59,6 @@ impl<C: DisplayColor, F: FontProvider> iced_graphics::geometry::Renderer
     }
 
     fn draw_geometry(&mut self, geometry: Geometry) {
-        let transformation = self.transformation();
-        let scale = transformation.scale_factor();
-        let offset = transformation.translation();
-
         for shape in geometry.0.iter() {
             match shape {
                 Shape::Fill {
@@ -77,38 +68,15 @@ impl<C: DisplayColor, F: FontProvider> iced_graphics::geometry::Renderer
                     color,
                     clip,
                 } => {
-                    let Some(paint) = Paint::new(*color) else {
-                        continue;
-                    };
+                    let clip =
+                        convert::rectangle(*clip * self.transformation());
 
-                    let fixed = ONE as f32;
-                    let points: Vec<Point> = points
-                        .iter()
-                        .map(|&(x, y)| {
-                            Point::new(
-                                convert::coord((x * scale + offset.x) * fixed),
-                                convert::coord((y * scale + offset.y) * fixed),
-                            )
-                        })
-                        .collect();
-
-                    let Some(bounds) = bounds(&points) else {
-                        continue;
-                    };
-
-                    let clip = convert::rectangle(*clip * transformation);
-
-                    self.push(
-                        bounds,
+                    self.fill_polygon(
+                        points.iter().copied(),
+                        Rc::clone(ends),
+                        *even_odd,
+                        *color,
                         Some(clip),
-                        Primitive::Polygon(Polygon {
-                            points: Rc::from(points),
-                            ends: Rc::clone(ends),
-                            even_odd: *even_odd,
-                            antialias: self.antialiasing,
-                            paint,
-                            layer_clip: Rectangle::zero(),
-                        }),
                     );
                 }
                 Shape::Text { text, clip } => {

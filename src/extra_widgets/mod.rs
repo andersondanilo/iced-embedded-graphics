@@ -1,0 +1,9 @@
+//! Widgets inspired by [LVGL](https://lvgl.io/docs/open/widgets) that
+//! iced does not have, drawn with filled [`Path`]s (ADR 0024).
+//!
+//! They work with any renderer that implements [`Renderer`], like the
+//! crate's [`Renderer`](crate::Renderer), and do not need the `canvas`
+//! feature.
+mod shape;
+
+pub use shape::{Cap, Path, Renderer};

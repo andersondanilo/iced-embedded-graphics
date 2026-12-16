@@ -3,7 +3,8 @@ use crate::color::{DisplayColor, Paint, opaque};
 use crate::convert::{self, intersect, is_empty};
 use crate::damage;
 use crate::gradient::{Dither, Ramp};
-use crate::primitive::{Item, Primitive, Quad};
+use crate::primitive::{Item, Polygon, Primitive, Quad};
+use crate::raster::polygon::{self, ONE};
 use crate::raster::{self, Surface};
 
 use crate::text::{DefaultFonts, FontProvider};
@@ -271,6 +272,52 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             .last()
             .copied()
             .unwrap_or(Transformation::IDENTITY)
+    }
+
+    /// Records a filled polygon given in logical coordinates (canvas
+    /// geometry, extra widget paths): applies the current transformation and
+    /// converts the vertices to fixed point.
+    pub(crate) fn fill_polygon(
+        &mut self,
+        points: impl Iterator<Item = (f32, f32)>,
+        ends: Rc<[u32]>,
+        even_odd: bool,
+        color: Color,
+        clip: Option<Rectangle>,
+    ) {
+        let Some(paint) = Paint::new(color) else {
+            return;
+        };
+
+        let transformation = self.transformation();
+        let scale = transformation.scale_factor();
+        let offset = transformation.translation();
+        let fixed = ONE as f32;
+        let points: Vec<Point> = points
+            .map(|(x, y)| {
+                Point::new(
+                    convert::coord((x * scale + offset.x) * fixed),
+                    convert::coord((y * scale + offset.y) * fixed),
+                )
+            })
+            .collect();
+
+        let Some(bounds) = polygon::bounds(&points) else {
+            return;
+        };
+
+        self.push(
+            bounds,
+            clip,
+            Primitive::Polygon(Polygon {
+                points: Rc::from(points),
+                ends,
+                even_odd,
+                antialias: self.antialiasing,
+                paint,
+                layer_clip: Rectangle::zero(),
+            }),
+        );
     }
 
     /// Records a primitive covering `bounds`, clipped to `clip` and to the

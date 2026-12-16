@@ -16,12 +16,14 @@ extern crate alloc;
 mod color;
 mod convert;
 mod damage;
+pub mod extra_widgets;
 #[cfg(feature = "canvas")]
 pub mod geometry;
 mod gradient;
 #[cfg(feature = "image")]
 mod image;
 pub mod keyboard;
+mod pointer;
 mod primitive;
 mod quad;
 mod raster;

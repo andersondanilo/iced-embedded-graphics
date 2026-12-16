@@ -31,47 +31,50 @@ const MINOR: f32 = 5.0;
 /// The width of the colored sections along the rim.
 const SECTION: f32 = 4.0;
 
-/// Creates a [`Gauge`] showing `value` in `range`.
-pub fn gauge<'a, Theme>(
-    range: RangeInclusive<f32>,
-    value: f32,
-) -> Gauge<'a, Theme>
+/// Creates a [`Gauge`] showing `value` in `range`. The value can be any
+/// number type: `f32`, `u8`, `i32`...
+pub fn gauge<'a, T, Theme>(
+    range: RangeInclusive<T>,
+    value: T,
+) -> Gauge<'a, T, Theme>
 where
+    T: Copy + Into<f64>,
     Theme: Catalog,
 {
     Gauge::new(range, value)
 }
 
 /// A round scale with a needle. See the [module documentation](self).
-pub struct Gauge<'a, Theme>
+pub struct Gauge<'a, T, Theme>
 where
     Theme: Catalog,
 {
-    range: RangeInclusive<f32>,
-    value: f32,
+    range: RangeInclusive<T>,
+    value: T,
     start: f32,
     sweep: f32,
     major: u16,
     minor: u16,
     labels: bool,
     label_size: Option<Pixels>,
-    format: Option<Box<dyn Fn(f32) -> String + 'a>>,
-    sections: Vec<(RangeInclusive<f32>, Color)>,
+    format: Option<Box<dyn Fn(f64) -> String + 'a>>,
+    sections: Vec<(RangeInclusive<T>, Color)>,
     needle: bool,
     width: Length,
     height: Length,
     class: Theme::Class<'a>,
 }
 
-impl<'a, Theme> Gauge<'a, Theme>
+impl<'a, T, Theme> Gauge<'a, T, Theme>
 where
+    T: Copy + Into<f64>,
     Theme: Catalog,
 {
     /// Creates a [`Gauge`] showing `value` in `range`.
     ///
     /// The scale starts at the bottom left (135°) and turns three quarters
     /// of a circle clockwise, with 5 major intervals of 4 minor ticks.
-    pub fn new(range: RangeInclusive<f32>, value: f32) -> Self {
+    pub fn new(range: RangeInclusive<T>, value: T) -> Self {
         Self {
             range,
             value,
@@ -125,13 +128,13 @@ where
 
     /// Sets how the labels are written (whole numbers, or one decimal, by
     /// default).
-    pub fn format(mut self, format: impl Fn(f32) -> String + 'a) -> Self {
+    pub fn format(mut self, format: impl Fn(f64) -> String + 'a) -> Self {
         self.format = Some(Box::new(format));
         self
     }
 
     /// Colors the part of the rim for `range`, e.g. a red zone.
-    pub fn section(mut self, range: RangeInclusive<f32>, color: Color) -> Self {
+    pub fn section(mut self, range: RangeInclusive<T>, color: Color) -> Self {
         self.sections.push((range, color));
         self
     }
@@ -179,10 +182,10 @@ where
     }
 
     /// The angle of a value on the scale.
-    fn angle(&self, value: f32) -> f32 {
-        let (min, max) = (*self.range.start(), *self.range.end());
+    fn angle(&self, value: impl Into<f64>) -> f32 {
+        let (min, max) = self.bounds();
         let fraction = if max > min {
-            ((value - min) / (max - min)).clamp(0.0, 1.0)
+            ((value.into() - min) / (max - min)).clamp(0.0, 1.0) as f32
         } else {
             0.0
         };
@@ -190,29 +193,22 @@ where
         self.start + self.sweep * fraction
     }
 
-    fn label(&self, value: f32) -> String {
+    fn bounds(&self) -> (f64, f64) {
+        ((*self.range.start()).into(), (*self.range.end()).into())
+    }
+
+    fn label(&self, value: f64) -> String {
         match &self.format {
             Some(format) => format(value),
-            None => format_value(value),
+            None => super::format_value(value),
         }
     }
 }
 
-/// Writes whole numbers without decimals and others with one.
-fn format_value(value: f32) -> String {
-    // Adding zero turns -0 into 0.
-    let rounded = libm::roundf(value) + 0.0;
-
-    if (value - rounded).abs() < 0.05 {
-        alloc::format!("{rounded:.0}")
-    } else {
-        alloc::format!("{value:.1}")
-    }
-}
-
-impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer>
-    for Gauge<'_, Theme>
+impl<T, Message, Theme, Renderer> Widget<Message, Theme, Renderer>
+    for Gauge<'_, T, Theme>
 where
+    T: Copy + Into<f64>,
     Theme: Catalog,
     Renderer: super::Renderer + text::Renderer<Font = Font>,
 {
@@ -289,11 +285,11 @@ where
                 Pixels(libm::roundf(renderer.default_size().0 * 2.0 / 3.0))
             });
             let radius = rim - MAJOR - 3.0 - size.0 * 0.7;
-            let (min, max) = (*self.range.start(), *self.range.end());
+            let (min, max) = self.bounds();
 
             for i in 0..=self.major {
                 let value =
-                    min + (max - min) * f32::from(i) / f32::from(self.major);
+                    min + (max - min) * f64::from(i) / f64::from(self.major);
 
                 // A full turn would write the last label over the first.
                 if i == self.major && self.sweep >= TAU - 1e-3 {
@@ -342,13 +338,14 @@ where
     }
 }
 
-impl<'a, Message, Theme, Renderer> From<Gauge<'a, Theme>>
+impl<'a, T, Message, Theme, Renderer> From<Gauge<'a, T, Theme>>
     for Element<'a, Message, Theme, Renderer>
 where
+    T: Copy + Into<f64> + 'a,
     Theme: Catalog + 'a,
     Renderer: super::Renderer + text::Renderer<Font = Font> + 'a,
 {
-    fn from(gauge: Gauge<'a, Theme>) -> Self {
+    fn from(gauge: Gauge<'a, T, Theme>) -> Self {
         Element::new(gauge)
     }
 }
@@ -413,18 +410,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn labels_drop_needless_decimals() {
-        assert_eq!(format_value(20.0), "20");
-        assert_eq!(format_value(-0.01), "0");
-        assert_eq!(format_value(2.5), "2.5");
-    }
-
-    #[test]
     fn values_map_to_angles_and_clamp() {
-        let gauge = Gauge::<'_, iced_widget::Theme>::new(0.0..=100.0, 0.0)
+        let gauge = Gauge::<'_, f32, iced_widget::Theme>::new(0.0..=100.0, 0.0)
             .angles(0.0, core::f32::consts::PI);
 
         assert_eq!(gauge.angle(0.0), 0.0);
+        assert_eq!(gauge.angle(100_u8), core::f32::consts::PI);
         assert!(
             (gauge.angle(50.0) - core::f32::consts::FRAC_PI_2).abs() < 1e-6
         );

@@ -26,3 +26,54 @@ pub use keyboard::{Keyboard, keyboard};
 pub use led::{Led, led};
 pub use roller::{Roller, roller};
 pub use spinner::{Spinner, spinner};
+
+/// Converts a value computed in `f64` to the value type of a widget:
+/// exactly for floats, rounded to the nearest for integers (a plain
+/// conversion would truncate them).
+pub(crate) fn number<T>(value: f64) -> Option<T>
+where
+    T: Copy + Into<f64> + num_traits::FromPrimitive,
+{
+    let converted = T::from_f64(value)?;
+    let error = libm::fabs(converted.into() - value);
+
+    if error <= 1e-6 * libm::fabs(value).max(1.0) {
+        Some(converted)
+    } else {
+        T::from_f64(libm::round(value))
+    }
+}
+
+/// Writes whole numbers without decimals and others with one: the
+/// default labels of gauges and charts.
+pub(crate) fn format_value(value: f64) -> alloc::string::String {
+    // Adding zero turns -0 into 0.
+    let rounded = libm::round(value) + 0.0;
+
+    if libm::fabs(value - rounded) < 0.05 {
+        alloc::format!("{rounded:.0}")
+    } else {
+        alloc::format!("{value:.1}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{format_value, number};
+
+    #[test]
+    fn labels_drop_needless_decimals() {
+        assert_eq!(format_value(20.0), "20");
+        assert_eq!(format_value(-0.01), "0");
+        assert_eq!(format_value(2.5), "2.5");
+    }
+
+    #[test]
+    fn numbers_convert_exactly_or_round() {
+        assert_eq!(number::<f32>(0.3), Some(0.3));
+        assert_eq!(number::<u8>(5.6), Some(6));
+        assert_eq!(number::<u8>(5.4), Some(5));
+        assert_eq!(number::<i32>(-2.5), Some(-3));
+        assert_eq!(number::<u8>(300.0), None);
+    }
+}

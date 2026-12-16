@@ -24,6 +24,7 @@ use iced_core::{
     Clipboard, Color, Degrees, Element, Event, Layout, Length, Pixels, Point,
     Radians, Rectangle, Shell, Size, Widget, mouse, renderer,
 };
+use num_traits::FromPrimitive;
 
 /// How far from the track (in logical pixels) a press still grabs it.
 const SLOP: f32 = 12.0;
@@ -31,11 +32,15 @@ const SLOP: f32 = 12.0;
 const KNOB_PADDING: f32 = 3.0;
 
 /// Creates an [`Arc`] for `value` in `range`.
-pub fn arc<'a, Message, Theme>(
-    range: RangeInclusive<f32>,
-    value: f32,
-) -> Arc<'a, Message, Theme>
+///
+/// Like iced's slider, the value can be any number type: `f32`, `u8`,
+/// `i32`...
+pub fn arc<'a, T, Message, Theme>(
+    range: RangeInclusive<T>,
+    value: T,
+) -> Arc<'a, T, Message, Theme>
 where
+    T: Copy + Into<f64> + FromPrimitive,
     Theme: Catalog,
 {
     Arc::new(range, value)
@@ -55,14 +60,14 @@ pub enum Mode {
 }
 
 /// A value along a circular track. See the [module documentation](self).
-pub struct Arc<'a, Message, Theme>
+pub struct Arc<'a, T, Message, Theme>
 where
     Theme: Catalog,
 {
-    range: RangeInclusive<f32>,
-    value: f32,
-    step: Option<f32>,
-    on_change: Option<Box<dyn Fn(f32) -> Message + 'a>>,
+    range: RangeInclusive<T>,
+    value: T,
+    step: Option<T>,
+    on_change: Option<Box<dyn Fn(T) -> Message + 'a>>,
     on_release: Option<Message>,
     start: f32,
     sweep: f32,
@@ -74,16 +79,17 @@ where
     class: Theme::Class<'a>,
 }
 
-impl<'a, Message, Theme> Arc<'a, Message, Theme>
+impl<'a, T, Message, Theme> Arc<'a, T, Message, Theme>
 where
+    T: Copy + Into<f64> + FromPrimitive,
     Theme: Catalog,
 {
     /// Creates an [`Arc`] for `value` in `range`.
     ///
     /// The track starts at the bottom left (135°) and turns three quarters
     /// of a circle clockwise. Without [`on_change`](Self::on_change), the
-    /// arc only shows the value.
-    pub fn new(range: RangeInclusive<f32>, value: f32) -> Self {
+    /// arc only shows the value; with its knob, it looks disabled.
+    pub fn new(range: RangeInclusive<T>, value: T) -> Self {
         Self {
             range,
             value,
@@ -102,11 +108,19 @@ where
     }
 
     /// Makes the arc draggable: `on_change` is called with each new value.
-    pub fn on_change(
-        mut self,
-        on_change: impl Fn(f32) -> Message + 'a,
-    ) -> Self {
+    pub fn on_change(mut self, on_change: impl Fn(T) -> Message + 'a) -> Self {
         self.on_change = Some(Box::new(on_change));
+        self
+    }
+
+    /// Makes the arc draggable if `on_change` is `Some`, and disabled
+    /// otherwise.
+    pub fn on_change_maybe(
+        mut self,
+        on_change: Option<impl Fn(T) -> Message + 'a>,
+    ) -> Self {
+        self.on_change =
+            on_change.map(|f| Box::new(f) as Box<dyn Fn(T) -> Message + 'a>);
         self
     }
 
@@ -116,9 +130,11 @@ where
         self
     }
 
-    /// Rounds dragged values to multiples of `step` from the minimum.
-    pub fn step(mut self, step: f32) -> Self {
-        self.step = (step > 0.0).then_some(step);
+    /// Rounds dragged values to multiples of `step` from the minimum. By
+    /// default, values change continuously (by whole numbers for integer
+    /// types).
+    pub fn step(mut self, step: T) -> Self {
+        self.step = (step.into() > 0.0).then_some(step);
         self
     }
 
@@ -190,13 +206,17 @@ where
 
     /// The value as a fraction of the range, from 0 to 1.
     fn fraction(&self) -> f32 {
-        let (min, max) = (*self.range.start(), *self.range.end());
+        let (min, max) = self.bounds();
 
         if max > min {
-            ((self.value - min) / (max - min)).clamp(0.0, 1.0)
+            ((self.value.into() - min) / (max - min)).clamp(0.0, 1.0) as f32
         } else {
             0.0
         }
+    }
+
+    fn bounds(&self) -> (f64, f64) {
+        ((*self.range.start()).into(), (*self.range.end()).into())
     }
 
     /// The position of a fraction along the track, from 0 (start) to 1.
@@ -234,21 +254,22 @@ where
         bounds: Rectangle,
         point: Point,
         state: &mut State,
-    ) -> f32 {
+    ) -> T {
         let (center, _) = self.circle(bounds);
         let angle = libm::atan2f(point.y - center.y, point.x - center.x);
         let position = position_at(angle, self.start, self.sweep, state.last);
-        let fraction = self.position(position);
-        let (min, max) = (*self.range.start(), *self.range.end());
+        let fraction = f64::from(self.position(position));
+        let (min, max) = self.bounds();
         let mut value = min + fraction * (max - min);
 
         if let Some(step) = self.step {
-            value = min + libm::roundf((value - min) / step) * step;
+            let step = step.into();
+            value = min + libm::round((value - min) / step) * step;
         }
 
         state.last = Some(position);
 
-        value.clamp(min, max.max(min))
+        super::number(value.clamp(min, max.max(min))).unwrap_or(self.value)
     }
 }
 
@@ -300,9 +321,10 @@ struct State {
     last: Option<f32>,
 }
 
-impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer>
-    for Arc<'_, Message, Theme>
+impl<T, Message, Theme, Renderer> Widget<Message, Theme, Renderer>
+    for Arc<'_, T, Message, Theme>
 where
+    T: Copy + Into<f64> + FromPrimitive + PartialEq,
     Message: Clone,
     Theme: Catalog,
     Renderer: super::Renderer,
@@ -417,7 +439,12 @@ where
         let dragging = tree.state.downcast_ref::<State>().dragging;
 
         let status = if self.on_change.is_none() {
-            Status::Active
+            // A knob invites dragging: without `on_change`, it is disabled.
+            if self.knob {
+                Status::Disabled
+            } else {
+                Status::Active
+            }
         } else if dragging {
             Status::Dragged
         } else if cursor.position().is_some_and(|p| self.grabs(bounds, p)) {
@@ -474,14 +501,15 @@ where
     }
 }
 
-impl<'a, Message, Theme, Renderer> From<Arc<'a, Message, Theme>>
+impl<'a, T, Message, Theme, Renderer> From<Arc<'a, T, Message, Theme>>
     for Element<'a, Message, Theme, Renderer>
 where
+    T: Copy + Into<f64> + FromPrimitive + PartialEq + 'a,
     Message: Clone + 'a,
     Theme: Catalog + 'a,
     Renderer: super::Renderer + 'a,
 {
-    fn from(arc: Arc<'a, Message, Theme>) -> Self {
+    fn from(arc: Arc<'a, T, Message, Theme>) -> Self {
         Element::new(arc)
     }
 }
@@ -495,6 +523,8 @@ pub enum Status {
     Hovered,
     /// The track is being dragged.
     Dragged,
+    /// The arc has a knob but no [`on_change`](Arc::on_change).
+    Disabled,
 }
 
 /// The appearance of an [`Arc`].
@@ -544,8 +574,12 @@ pub fn default(theme: &iced_widget::Theme, status: Status) -> Style {
         indicator: match status {
             Status::Active => palette.primary.base.color,
             Status::Hovered | Status::Dragged => palette.primary.strong.color,
+            Status::Disabled => palette.primary.base.color.scale_alpha(0.5),
         },
-        knob: palette.primary.base.text,
+        knob: match status {
+            Status::Disabled => palette.background.strong.text,
+            _ => palette.primary.base.text,
+        },
     }
 }
 
@@ -586,7 +620,7 @@ mod tests {
 
     #[test]
     fn values_follow_steps_and_modes() {
-        let arc = Arc::<'_, (), iced_widget::Theme>::new(0.0..=10.0, 3.0)
+        let arc = Arc::<'_, f32, (), iced_widget::Theme>::new(0.0..=10.0, 3.0)
             .step(2.0)
             .size(100);
         let bounds = Rectangle::new(Point::ORIGIN, Size::new(100.0, 100.0));
@@ -602,5 +636,23 @@ mod tests {
         let value =
             reverse.value_at(bounds, Point::new(10.0, 90.0), &mut state);
         assert_eq!(value, 10.0);
+    }
+
+    #[test]
+    fn integer_values_round_to_the_nearest() {
+        let arc =
+            Arc::<'_, u8, (), iced_widget::Theme>::new(0..=10, 0).size(100);
+        let bounds = Rectangle::new(Point::ORIGIN, Size::new(100.0, 100.0));
+
+        // Straight up is 5; a little to the right of it rounds to 5 or 6,
+        // never truncates to 5 from 5.9.
+        let value =
+            arc.value_at(bounds, Point::new(50.0, 2.0), &mut State::default());
+        assert_eq!(value, 5);
+
+        let value =
+            arc.value_at(bounds, Point::new(58.0, 3.0), &mut State::default());
+        let exact = 5.0 + 10.0 * libm::atan2f(8.0, 47.0) / (1.5 * PI);
+        assert_eq!(value, libm::roundf(exact) as u8, "{exact}");
     }
 }

@@ -249,9 +249,11 @@ trait. Each widget has a `style` method and a `Catalog` like iced widgets.
 
 #### Arc
 
-A value along a circular track, dragged with a finger. The indicator starts
-at the minimum (normal), at the maximum (`Mode::Reverse`) or in the middle
-(`Mode::Symmetrical`); the knob is optional.
+A value along a circular track, dragged with a finger. The value can be any
+number type, like iced's slider. The indicator starts at the minimum
+(normal), at the maximum (`Mode::Reverse`) or in the middle
+(`Mode::Symmetrical`); the knob is optional, and an arc with a knob but no
+`on_change` looks disabled.
 
 ```rust,ignore
 use iced_embedded_graphics::extra_widgets::arc::{Mode, arc};
@@ -262,15 +264,23 @@ row![
         center(text("65").size(24)),
     ],
     column![
-        arc(-50.0..=50.0, 20.0).mode(Mode::Symmetrical).thickness(6).size(60),
+        arc(-50.0..=50.0, 20.0)
+            .on_change(Message::Balance)
+            .mode(Mode::Symmetrical)
+            .thickness(6)
+            .size(60),
         arc(0.0..=1.0, 0.3).mode(Mode::Reverse).knob(false).size(60),
     ],
-    // A full ring starting at the top.
-    arc(0.0..=1.0, 0.75)
-        .angles(Degrees(270.0), Degrees(360.0))
-        .thickness(14)
-        .knob(false)
-        .size(70),
+    column![
+        // A full ring starting at the top.
+        arc(0.0..=1.0, 0.75)
+            .angles(Degrees(270.0), Degrees(360.0))
+            .thickness(14)
+            .knob(false)
+            .size(70),
+        // A knob without `on_change`: disabled.
+        arc(0_u8..=10, 6).thickness(6).size(60),
+    ],
 ]
 ```
 

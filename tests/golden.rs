@@ -545,17 +545,24 @@ fn extra_arc() {
         ],
         column![
             arc(-50.0..=50.0, 20.0)
+                .on_change(|_| Message::Nop)
                 .mode(Mode::Symmetrical)
                 .thickness(6)
                 .size(60),
             arc(0.0..=1.0, 0.3).mode(Mode::Reverse).knob(false).size(60),
         ]
         .spacing(4),
-        arc(0.0..=1.0, 0.75)
-            .angles(Degrees(270.0), Degrees(360.0))
-            .thickness(14)
-            .knob(false)
-            .size(70),
+        column![
+            arc(0.0..=1.0, 0.75)
+                .angles(Degrees(270.0), Degrees(360.0))
+                .thickness(14)
+                .knob(false)
+                .size(70),
+            // A knob without `on_change`: disabled.
+            arc(0_u8..=10, 6).thickness(6).size(60),
+        ]
+        .spacing(4)
+        .align_x(alignment::Horizontal::Center),
     ]
     .spacing(4)
     .padding(4)

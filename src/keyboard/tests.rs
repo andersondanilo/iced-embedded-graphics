@@ -10,7 +10,7 @@ use embedded_graphics::pixelcolor::Rgb888;
 use iced_core::time::Instant;
 use iced_core::touch::{self, Finger};
 use iced_core::widget::operation::focusable;
-use iced_core::{Element, Event, Point, Rectangle, Size, clipboard};
+use iced_core::{Element, Event, Point, Rectangle, Size, clipboard, mouse};
 use iced_runtime::{Instance, Program};
 use iced_widget::{Theme, column, text_input};
 
@@ -294,4 +294,36 @@ fn the_application_can_focus_the_input() {
 
     h.tap_key(Page::Letters, Action::Char('a'));
     assert_eq!(h.form().value, "a");
+}
+
+#[test]
+fn clicks_type_like_taps() {
+    let mut h = Harness::new(Shape::Rectangle);
+    let click = |h: &mut Harness, position: Point| {
+        h.instance
+            .queue_event(Event::Mouse(mouse::Event::CursorMoved { position }));
+        h.instance
+            .queue_event(Event::Mouse(mouse::Event::ButtonPressed(
+                mouse::Button::Left,
+            )));
+        h.instance
+            .queue_event(Event::Mouse(mouse::Event::ButtonReleased(
+                mouse::Button::Left,
+            )));
+        h.update();
+    };
+
+    click(&mut h, Point::new(60.0, 50.0));
+    assert!(h.form().keyboard);
+
+    let frame = Frame::new(
+        Shape::Rectangle,
+        Rectangle::with_size(Size::new(WIDTH, HEIGHT)),
+    );
+    let keys = frame.keys(Page::Letters);
+    click(&mut h, keys[0].cell.center());
+    click(&mut h, keys[1].cell.center());
+
+    assert_eq!(h.form().value, "qw");
+    assert_eq!(h.form().focus_changes, [true]);
 }

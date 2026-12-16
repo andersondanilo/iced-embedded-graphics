@@ -6,11 +6,13 @@
 //!   they work with any renderer that implements [`Renderer`], like the
 //!   crate's [`Renderer`](crate::Renderer), and do not need the `canvas`
 //!   feature.
-//! - [`bar`](mod@bar), [`roller`](mod@roller) and the on-screen
+//! - [`bar`](mod@bar), [`button_matrix`](mod@button_matrix),
+//!   [`roller`](mod@roller) and the on-screen
 //!   [`keyboard`](mod@keyboard) only draw quads and text: they work with any
 //!   iced (text) renderer.
 pub mod arc;
 pub mod bar;
+pub mod button_matrix;
 pub mod chart;
 pub mod gauge;
 pub mod keyboard;
@@ -23,6 +25,7 @@ pub use shape::{Cap, Path, Renderer};
 
 pub use arc::{Arc, arc};
 pub use bar::{Bar, bar};
+pub use button_matrix::{ButtonMatrix, button_matrix};
 pub use chart::{Chart, chart};
 pub use gauge::{Gauge, gauge};
 pub use keyboard::{Keyboard, keyboard};

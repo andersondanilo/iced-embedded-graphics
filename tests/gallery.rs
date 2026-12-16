@@ -67,6 +67,8 @@ enum Message {
     Balance(f32),
     Month(&'static str),
     Hour(u8),
+    Key(usize),
+    Mode(usize),
 }
 
 fn iced_widgets<'a>() -> Element<'a, Message, Theme, R> {
@@ -189,6 +191,40 @@ fn bars<'a>() -> Element<'a, Message, Theme, R> {
 #[test]
 fn bar() {
     assert_snapshot("extra_bar", &render(bars(), &Theme::Dark, 200, 96));
+}
+
+fn button_matrices<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: button matrix
+    use iced_embedded_graphics::extra_widgets::button_matrix;
+
+    const PAD: &[&[&str]] = &[
+        &["1", "2", "3"],
+        &["4", "5", "6"],
+        &["7", "8", "9"],
+        &["C", "0", "OK"],
+    ];
+    const MODES: &[&[&str]] = &[&["Off", "Eco", "Comfort"]];
+
+    column![
+        // "C" can't be pressed yet.
+        button_matrix(PAD, Message::Key).disabled(9),
+        // A segmented control: "Comfort" is twice as wide and selected.
+        button_matrix(MODES, Message::Mode)
+            .button_width(2, 2)
+            .selected(Some(2)),
+    ]
+    .spacing(10)
+    .padding(6)
+    // end
+    .into()
+}
+
+#[test]
+fn button_matrix() {
+    assert_snapshot(
+        "extra_button_matrix",
+        &render(button_matrices(), &Theme::Dark, 200, 210),
+    );
 }
 
 fn gauges<'a>() -> Element<'a, Message, Theme, R> {

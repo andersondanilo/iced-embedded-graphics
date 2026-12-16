@@ -24,7 +24,8 @@ with any `embedded-graphics` `DrawTarget`.
 - **Touch input**: `TouchTracker` turns polled touch controller samples
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
-  `arc`, `bar`, `gauge`, `led`, `spinner`, `roller`, `chart` and an on-screen
+  `arc`, `bar`, `button_matrix`, `gauge`, `led`, `spinner`, `roller`,
+  `chart` and an on-screen
   `keyboard` that types into `text_input` by touch, on rectangular and round
   screens. See the [widget gallery](#widget-gallery).
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
@@ -318,6 +319,38 @@ row![
 ```
 
 ![bar](tests/snapshots/extra_bar.png)
+
+#### Button matrix
+
+Rows of labeled buttons in a single widget: cheaper than many separate
+buttons, for number pads, segmented controls and toolbars. Buttons are
+numbered in reading order; a button can be wider than the others of its
+row, disabled, or shown as selected.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::button_matrix;
+
+const PAD: &[&[&str]] = &[
+    &["1", "2", "3"],
+    &["4", "5", "6"],
+    &["7", "8", "9"],
+    &["C", "0", "OK"],
+];
+const MODES: &[&[&str]] = &[&["Off", "Eco", "Comfort"]];
+
+column![
+    // "C" can't be pressed yet.
+    button_matrix(PAD, Message::Key).disabled(9),
+    // A segmented control: "Comfort" is twice as wide and selected.
+    button_matrix(MODES, Message::Mode)
+        .button_width(2, 2)
+        .selected(Some(2)),
+]
+.spacing(10)
+.padding(6)
+```
+
+![button matrix](tests/snapshots/extra_button_matrix.png)
 
 #### Gauge
 

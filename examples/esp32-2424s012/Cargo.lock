@@ -795,7 +795,9 @@ dependencies = [
 
 [[package]]
 name = "iced_nostd_core"
-version = "0.1.0"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c391576ae6b58fbee7987284c06deaeec75bd304d26b871063803b1c1c0e835"
 dependencies = [
  "bitflags",
  "glam",
@@ -809,7 +811,9 @@ dependencies = [
 
 [[package]]
 name = "iced_nostd_graphics"
-version = "0.1.0"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e224833b1e8bfc3d76d353a4418f7a2453511bc78a9c9513c72bdec58f21a826"
 dependencies = [
  "iced_nostd_core",
  "log",
@@ -819,14 +823,18 @@ dependencies = [
 
 [[package]]
 name = "iced_nostd_runtime"
-version = "0.1.0"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c29d5cc83e6fb217f91c514a959991f7aa2f2be4091fbd4021c4757aafa3ff3"
 dependencies = [
  "iced_nostd_core",
 ]
 
 [[package]]
 name = "iced_nostd_widget"
-version = "0.1.0"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e2baff0dfe8e1a406de2fa2b71f4a478003bed5c6899d65eeda9120309b75df"
 dependencies = [
  "iced_nostd_core",
  "iced_nostd_graphics",

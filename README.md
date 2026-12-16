@@ -111,9 +111,8 @@ loop {
 }
 ```
 
-`instance.redraw` needs the `Instance` status fix of iced_nostd 0.1.1;
-until it is published this repository patches the crates to
-`../iced-nostd` (see `AGENTS.md`).
+`instance.redraw` needs iced_nostd 0.1.1 or later (the `Instance` status
+fix).
 
 ### On-screen keyboard
 

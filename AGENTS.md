@@ -55,14 +55,11 @@ to the TTFs and the generated `.egf` files.
 Before changing golden snapshots, look at the generated PNGs and make sure the
 change is intended.
 
-> **Temporary**: the root `Cargo.toml` patches the `iced_nostd_*` crates to
-> `../iced-nostd` for the `Instance::redraw` status fix. Remove the
-> `[patch.crates-io]` section (and the one in `examples/esp32-2424s012`) once
-> iced_nostd 0.1.1 is published.
-
 ### Working against a local iced-nostd checkout
 
-Add this to the workspace `Cargo.toml` temporarily (do not commit it):
+Add this to the workspace `Cargo.toml` temporarily (do not commit it; for
+the board firmware, add it to `examples/esp32-2424s012/Cargo.toml` with
+`../../../iced-nostd` paths):
 
 ```toml
 [patch.crates-io]

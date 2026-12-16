@@ -1,0 +1,542 @@
+//! The README's widget gallery (ADR 0026, ADR 0028): each scene renders
+//! a snapshot shown in the README, and the README shows the code of the
+//! scene. `readme_shows_the_code_of_the_scenes` checks that every code
+//! block of the gallery appears, as is, in this file; the scenes keep the
+//! snapshots up to date.
+//!
+//! The code of a scene starts after a "gallery" marker comment and stops
+//! at an "end" marker comment; it is what the README shows: change both
+//! together.
+mod common;
+
+use common::{R, assert_snapshot, render, render_at};
+use iced_embedded_graphics::core::time::Instant;
+use iced_embedded_graphics::core::touch::{self, Finger};
+use iced_embedded_graphics::core::widget::operation::focusable;
+use iced_embedded_graphics::core::{
+    Color, Degrees, Element, Event, Length, Point, Size, alignment, clipboard,
+};
+use iced_embedded_graphics::runtime::{Instance, Program, Task};
+use iced_embedded_graphics::widget::{Theme, center, column, row, stack, text};
+
+const RED: Color = Color::from_rgb8(0xff, 0x40, 0x40);
+const BLUE: Color = Color::from_rgb8(0x40, 0x90, 0xe0);
+const ORANGE: Color = Color::from_rgb8(0xff, 0x8a, 0x3d);
+
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+const HOURS: [u8; 24] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+    21, 22, 23,
+];
+
+const TEMPERATURES: [f32; 9] =
+    [18.0, 18.5, 19.4, 21.0, 22.3, 21.8, 20.6, 19.9, 21.2];
+const HUMIDITY: [f32; 9] =
+    [62.0, 60.0, f32::NAN, 55.0, 51.0, 49.0, 52.0, 58.0, 61.0];
+const SALES: [f32; 6] = [3.0, -2.0, 5.0, 4.0, -1.0, 2.5];
+const COSTS: [f32; 6] = [1.0, 2.0, 4.0, 3.5, 2.0, 0.5];
+
+/// What the widgets of the scenes would tell an application.
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+enum Message {
+    Ok,
+    On(bool),
+    Off(bool),
+    Choice(u32),
+    Power(bool),
+    Light(bool),
+    Volume(f32),
+    Search(String),
+    Name(String),
+    Pick(&'static str),
+    Level(f32),
+    Balance(f32),
+    Month(&'static str),
+    Hour(u8),
+}
+
+fn iced_widgets<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: iced widgets
+    use iced_embedded_graphics::widget::{
+        button, checkbox, column, pick_list, progress_bar, radio, row, slider,
+        text, text_input, toggler,
+    };
+
+    column![
+        text("Widgets").size(20),
+        row![
+            button("OK").on_press(Message::Ok),
+            button("Off"),
+            checkbox(true).label("On").on_toggle(Message::On),
+            checkbox(false).label("Off").on_toggle(Message::Off),
+        ]
+        .spacing(6)
+        .align_y(alignment::Vertical::Center),
+        row![
+            radio("A", 1, Some(1), Message::Choice),
+            radio("B", 2, Some(1), Message::Choice),
+            toggler(true).on_toggle(Message::Power),
+            toggler(false).on_toggle(Message::Light),
+        ]
+        .spacing(8)
+        .align_y(alignment::Vertical::Center),
+        slider(0.0..=100.0, 30.0, Message::Volume),
+        progress_bar(0.0..=100.0, 70.0),
+        text_input("Placeholder", "").on_input(Message::Search),
+        text_input("", "Hello").on_input(Message::Name),
+        pick_list(["One", "Two"], Some("One"), Message::Pick),
+    ]
+    .spacing(6)
+    .padding(6)
+    // end
+    .into()
+}
+
+#[test]
+fn widgets() {
+    assert_snapshot(
+        "widgets_dark",
+        &render(iced_widgets(), &Theme::Dark, 240, 260),
+    );
+    assert_snapshot(
+        "widgets_light",
+        &render(iced_widgets(), &Theme::Light, 240, 260),
+    );
+}
+
+fn arcs<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: arc
+    use iced_embedded_graphics::extra_widgets::arc::{Mode, arc};
+
+    row![
+        stack![
+            arc(0.0..=100.0, 65.0).on_change(Message::Level).size(100),
+            center(text("65").size(24)),
+        ],
+        column![
+            arc(-50.0..=50.0, 20.0)
+                .on_change(Message::Balance)
+                .mode(Mode::Symmetrical)
+                .thickness(6)
+                .size(60),
+            arc(0.0..=1.0, 0.3).mode(Mode::Reverse).knob(false).size(60),
+        ]
+        .spacing(4),
+        column![
+            // A full ring starting at the top.
+            arc(0.0..=1.0, 0.75)
+                .angles(Degrees(270.0), Degrees(360.0))
+                .thickness(14)
+                .knob(false)
+                .size(70),
+            // A knob without `on_change`: disabled.
+            arc(0_u8..=10, 6).thickness(6).size(60),
+        ]
+        .spacing(4)
+        .align_x(alignment::Horizontal::Center),
+    ]
+    .spacing(4)
+    .padding(4)
+    .align_y(alignment::Vertical::Center)
+    // end
+    .into()
+}
+
+#[test]
+fn arc() {
+    assert_snapshot("extra_arc", &render(arcs(), &Theme::Dark, 250, 140));
+}
+
+fn gauges<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: gauge
+    use iced_embedded_graphics::extra_widgets::gauge;
+
+    row![
+        gauge(0.0..=120.0, 75.0)
+            .section(0.0..=30.0, BLUE)
+            .section(90.0..=120.0, RED)
+            .ticks(6, 3)
+            .size(130),
+        column![
+            // A half circle with a dial face.
+            gauge(-1.0..=1.0, -0.4)
+                .angles(Degrees(180.0), Degrees(180.0))
+                .ticks(4, 1)
+                .style(|theme: &Theme| gauge::Style {
+                    face: Some(theme.extended_palette().background.weak.color),
+                    ..gauge::default(theme)
+                })
+                .size(100),
+            // A clock-like full turn without labels.
+            gauge(0.0..=60.0, 15.0)
+                .angles(Degrees(270.0), Degrees(360.0))
+                .ticks(12, 4)
+                .labels(false)
+                .size(80),
+        ]
+        .spacing(4),
+    ]
+    .spacing(4)
+    .padding(4)
+    .align_y(alignment::Vertical::Center)
+    // end
+    .into()
+}
+
+#[test]
+fn gauge() {
+    assert_snapshot("extra_gauge", &render(gauges(), &Theme::Dark, 250, 200));
+}
+
+fn leds<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: led
+    use iced_embedded_graphics::extra_widgets::led;
+
+    row![
+        led(),
+        led().size(24),
+        led().size(32).color(RED),
+        led().size(32).color(RED).brightness(0.5),
+        led().size(32).color(RED).on(false),
+    ]
+    .spacing(6)
+    .padding(4)
+    .align_y(alignment::Vertical::Center)
+    // end
+    .into()
+}
+
+#[test]
+fn led() {
+    assert_snapshot("extra_led_dark", &render(leds(), &Theme::Dark, 160, 40));
+    assert_snapshot("extra_led_light", &render(leds(), &Theme::Light, 160, 40));
+}
+
+fn spinners<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: spinner
+    use iced_embedded_graphics::extra_widgets::spinner;
+
+    row![
+        spinner(),
+        spinner().size(48).thickness(6),
+        spinner()
+            .size(48)
+            .arc_length(Degrees(200.0))
+            .style(|theme: &Theme| spinner::Style {
+                track: None,
+                ..spinner::default(theme)
+            }),
+    ]
+    .spacing(6)
+    .padding(4)
+    .align_y(alignment::Vertical::Center)
+    // end
+    .into()
+}
+
+#[test]
+fn spinner() {
+    assert_snapshot(
+        "extra_spinner_start",
+        &render(spinners(), &Theme::Dark, 160, 56),
+    );
+    // A quarter of a turn later.
+    assert_snapshot(
+        "extra_spinner_quarter",
+        &render_at(
+            spinners(),
+            &Theme::Dark,
+            160,
+            56,
+            &[Instant::ZERO, Instant::from_millis(250)],
+        ),
+    );
+}
+
+fn rollers<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: roller
+    use iced_embedded_graphics::extra_widgets::roller;
+
+    row![
+        roller(MONTHS, Some("May"), Message::Month).visible_rows(5),
+        // After 23 comes 0 again.
+        roller(HOURS, Some(0), Message::Hour)
+            .infinite(true)
+            .text_size(20),
+        roller(MONTHS, None::<&str>, Message::Month).width(Length::Fill),
+    ]
+    .spacing(6)
+    .padding(4)
+    .align_y(alignment::Vertical::Center)
+    // end
+    .into()
+}
+
+#[test]
+fn roller() {
+    assert_snapshot("extra_roller", &render(rollers(), &Theme::Dark, 260, 150));
+}
+
+fn charts<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: chart
+    use iced_embedded_graphics::extra_widgets::chart;
+    use iced_embedded_graphics::extra_widgets::chart::Kind;
+
+    column![
+        chart()
+            .series(&TEMPERATURES, ORANGE)
+            .range(15.0..=25.0)
+            .labels(true)
+            .height(70),
+        row![
+            chart()
+                .series(&HUMIDITY, BLUE)
+                .line_width(1)
+                .points(2)
+                .divisions(2, 0),
+            chart()
+                .kind(Kind::Bar)
+                .series(&SALES, ORANGE)
+                .series(&COSTS, BLUE)
+                .divisions(1, 0),
+        ]
+        .spacing(4),
+    ]
+    .spacing(4)
+    .padding(4)
+    // end
+    .into()
+}
+
+#[test]
+fn chart() {
+    assert_snapshot("extra_chart", &render(charts(), &Theme::Dark, 240, 190));
+}
+
+mod form {
+    use super::*;
+    use iced_embedded_graphics::widget::text_input;
+
+    #[derive(Debug, Clone)]
+    enum Message {
+        Keyboard(bool),
+        NameChanged(String),
+    }
+
+    // gallery: keyboard
+    use iced_embedded_graphics::extra_widgets::keyboard::{Shape, keyboard};
+
+    struct Form {
+        name: String,
+        keyboard: bool,
+        shape: Shape,
+    }
+
+    impl Form {
+        fn update(&mut self, message: Message) {
+            match message {
+                Message::Keyboard(focused) => self.keyboard = focused,
+                Message::NameChanged(name) => self.name = name,
+            }
+        }
+
+        fn view(&self) -> Element<'_, Message, Theme, R> {
+            let form = center(
+                text_input("Name", &self.name)
+                    .id("name")
+                    .width(160)
+                    .on_input(Message::NameChanged),
+            );
+
+            keyboard(form)
+                // Shape::Round or Shape::Rectangle (the default)
+                .shape(self.shape)
+                .visible(self.keyboard)
+                .on_focus_change(Message::Keyboard)
+                .into()
+        }
+    }
+    // end
+
+    /// The form as an application, with a theme.
+    struct App {
+        form: Form,
+        theme: Theme,
+    }
+
+    impl Program for App {
+        type Message = Message;
+        type Theme = Theme;
+        type Renderer = R;
+
+        fn update(&mut self, message: Message) -> Task<Message> {
+            self.form.update(message);
+            Task::none()
+        }
+
+        fn view(&self) -> Element<'_, Message, Theme, R> {
+            self.form.view()
+        }
+
+        fn theme(&self) -> Theme {
+            self.theme.clone()
+        }
+    }
+
+    /// Focuses the input, taps the given points, then presents a frame.
+    pub fn render(
+        shape: Shape,
+        theme: Theme,
+        width: u32,
+        height: u32,
+        taps: &[(f32, f32)],
+    ) -> embedded_graphics_simulator::SimulatorDisplay<
+        embedded_graphics::pixelcolor::Rgb888,
+    > {
+        let mut renderer = R::new();
+        let form = Form {
+            name: "Café".into(),
+            keyboard: true,
+            shape,
+        };
+        let mut instance = Instance::new(
+            App { form, theme },
+            Size::new(width as f32, height as f32),
+        );
+
+        instance.operate(&mut renderer, &mut focusable::focus("name".into()));
+
+        for &(x, y) in taps {
+            let (id, position) = (Finger(0), Point::new(x, y));
+
+            instance.queue_event(Event::Touch(touch::Event::FingerPressed {
+                id,
+                position,
+            }));
+            instance.queue_event(Event::Touch(touch::Event::FingerLifted {
+                id,
+                position,
+            }));
+            let _ = instance.update(&mut renderer, &mut clipboard::Null);
+        }
+
+        instance.redraw(Instant::ZERO, &mut renderer, &mut clipboard::Null);
+
+        common::present(&renderer, width, height, instance.background_color())
+    }
+}
+
+// Key centres, from the layout rules in
+// `src/extra_widgets/keyboard/layout.rs`.
+/// 320×240 rectangle: the first key of the bottom row (`123` on letters).
+const RECT_FIRST_BOTTOM: (f32, f32) = (41.0, 223.0);
+/// 240 round: the second key of the bottom row (`áç` on letters).
+const ROUND_SECOND_BOTTOM: (f32, f32) = (78.0, 192.0);
+/// 240 round: shift.
+const ROUND_SHIFT: (f32, f32) = (34.0, 168.0);
+
+#[test]
+fn keyboard() {
+    use form::render as render_keyboard;
+    use iced_embedded_graphics::extra_widgets::keyboard::Shape;
+
+    assert_snapshot(
+        "keyboard_rectangle_letters",
+        &render_keyboard(Shape::Rectangle, Theme::Dark, 320, 240, &[]),
+    );
+    assert_snapshot(
+        "keyboard_rectangle_symbols_light",
+        &render_keyboard(
+            Shape::Rectangle,
+            Theme::Light,
+            320,
+            240,
+            &[RECT_FIRST_BOTTOM],
+        ),
+    );
+    assert_snapshot(
+        "keyboard_round_letters",
+        &render_keyboard(Shape::Round, Theme::Dark, 240, 240, &[]),
+    );
+    assert_snapshot(
+        "keyboard_round_accents_shifted",
+        &render_keyboard(
+            Shape::Round,
+            Theme::Dark,
+            240,
+            240,
+            &[ROUND_SECOND_BOTTOM, ROUND_SHIFT],
+        ),
+    );
+}
+
+/// Removes the whitespace of `code`, so that line breaks and indentation
+/// do not matter.
+fn compact(code: &str) -> String {
+    code.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+/// The code blocks of the README's widget gallery.
+fn readme_gallery_blocks() -> Vec<String> {
+    let readme = include_str!("../README.md");
+    let start = readme
+        .find("\n## Widget gallery\n")
+        .expect("the README has a widget gallery");
+    let gallery = &readme[start + 1..];
+    let end = gallery[3..].find("\n## ").map_or(gallery.len(), |i| i + 3);
+
+    gallery[..end]
+        .split("```rust,ignore\n")
+        .skip(1)
+        .map(|block| block.split("```").next().unwrap().to_string())
+        .collect()
+}
+
+/// The code of each scene of this file, between its markers.
+fn scene_code() -> Vec<String> {
+    let source = include_str!("gallery.rs");
+    let marker = concat!("// gallery", ":");
+
+    source
+        .split(marker)
+        .skip(1)
+        .map(|part| {
+            let part = &part[part.find('\n').unwrap() + 1..];
+            part[..part.find(concat!("// ", "end")).unwrap()].to_string()
+        })
+        .collect()
+}
+
+#[test]
+fn readme_shows_the_code_of_the_scenes() {
+    let blocks = readme_gallery_blocks();
+    let scenes = scene_code();
+
+    assert_eq!(
+        blocks.len(),
+        scenes.len(),
+        "every scene has a code block in the README gallery, and only them"
+    );
+
+    for (block, scene) in blocks.iter().zip(&scenes) {
+        assert_eq!(
+            compact(block),
+            compact(scene),
+            "the README shows:\n{block}\nbut the scene is:\n{scene}"
+        );
+    }
+}

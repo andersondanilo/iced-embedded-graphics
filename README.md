@@ -184,9 +184,11 @@ type R = Renderer<embedded_graphics::pixelcolor::Rgb565, MyFonts>;
 ## Widget gallery
 
 Each screenshot is a golden snapshot rendered by
-[`tests/golden.rs`](tests/golden.rs) from the code next to it (dark theme
-unless noted), so it shows what the widgets look like today. `Message::*`
-stand for your own messages.
+[`tests/gallery.rs`](tests/gallery.rs) from exactly the code next to it
+(dark theme unless noted): a test checks that the README shows the code of
+the scenes, so both stay up to date (ADR 0028). `Message::*` stand for your
+own messages, and `RED`, `MONTHS`, `TEMPERATURES`... for your own
+constants.
 
 ### iced widgets
 
@@ -196,8 +198,8 @@ as in iced:
 
 ```rust,ignore
 use iced_embedded_graphics::widget::{
-    button, checkbox, column, pick_list, progress_bar, radio, row, slider, text,
-    text_input, toggler,
+    button, checkbox, column, pick_list, progress_bar, radio, row, slider,
+    text, text_input, toggler,
 };
 
 column![
@@ -208,14 +210,16 @@ column![
         checkbox(true).label("On").on_toggle(Message::On),
         checkbox(false).label("Off").on_toggle(Message::Off),
     ]
-    .spacing(6),
+    .spacing(6)
+    .align_y(alignment::Vertical::Center),
     row![
         radio("A", 1, Some(1), Message::Choice),
         radio("B", 2, Some(1), Message::Choice),
         toggler(true).on_toggle(Message::Power),
         toggler(false).on_toggle(Message::Light),
     ]
-    .spacing(8),
+    .spacing(8)
+    .align_y(alignment::Vertical::Center),
     slider(0.0..=100.0, 30.0, Message::Volume),
     progress_bar(0.0..=100.0, 70.0),
     text_input("Placeholder", "").on_input(Message::Search),
@@ -226,22 +230,14 @@ column![
 .padding(6)
 ```
 
-| `Theme::Dark` | `Theme::Light` | `canvas` (feature) |
-|---|---|---|
-| ![iced widgets, dark](tests/snapshots/widgets_dark.png) | ![iced widgets, light](tests/snapshots/widgets_light.png) | ![canvas gauge](tests/snapshots/canvas_gauge.png) |
+| `Theme::Dark` | `Theme::Light` |
+|---|---|
+| ![iced widgets, dark](tests/snapshots/widgets_dark.png) | ![iced widgets, light](tests/snapshots/widgets_light.png) |
 
 ### Extra widgets
 
 [`extra_widgets`](src/extra_widgets/mod.rs) adds widgets that iced lacks,
-inspired by [LVGL](https://lvgl.io/docs/open/widgets):
-
-```rust,ignore
-use iced_embedded_graphics::extra_widgets::{
-    arc, chart, gauge, keyboard, led, roller, spinner,
-};
-```
-
-They draw arcs and circles as filled paths with vertices on a fixed angle
+inspired by [LVGL](https://lvgl.io/docs/open/widgets). They draw arcs and circles as filled paths with vertices on a fixed angle
 grid, so damage tracking only resends the strips around what changed, and
 they do not need the `canvas` feature (ADR 0024). Custom widgets can draw
 the same shapes with `extra_widgets::Path` and the `extra_widgets::Renderer`
@@ -270,7 +266,8 @@ row![
             .thickness(6)
             .size(60),
         arc(0.0..=1.0, 0.3).mode(Mode::Reverse).knob(false).size(60),
-    ],
+    ]
+    .spacing(4),
     column![
         // A full ring starting at the top.
         arc(0.0..=1.0, 0.75)
@@ -280,8 +277,13 @@ row![
             .size(70),
         // A knob without `on_change`: disabled.
         arc(0_u8..=10, 6).thickness(6).size(60),
-    ],
+    ]
+    .spacing(4)
+    .align_x(alignment::Horizontal::Center),
 ]
+.spacing(4)
+.padding(4)
+.align_y(alignment::Vertical::Center)
 ```
 
 ![arc](tests/snapshots/extra_arc.png)
@@ -316,8 +318,12 @@ row![
             .ticks(12, 4)
             .labels(false)
             .size(80),
-    ],
+    ]
+    .spacing(4),
 ]
+.spacing(4)
+.padding(4)
+.align_y(alignment::Vertical::Center)
 ```
 
 ![gauge](tests/snapshots/extra_gauge.png)
@@ -336,6 +342,9 @@ row![
     led().size(32).color(RED).brightness(0.5),
     led().size(32).color(RED).on(false),
 ]
+.spacing(6)
+.padding(4)
+.align_y(alignment::Vertical::Center)
 ```
 
 | `Theme::Dark` | `Theme::Light` |
@@ -361,6 +370,9 @@ row![
             ..spinner::default(theme)
         }),
 ]
+.spacing(6)
+.padding(4)
+.align_y(alignment::Vertical::Center)
 ```
 
 | First frame | 250 ms later |
@@ -386,6 +398,9 @@ row![
         .text_size(20),
     roller(MONTHS, None::<&str>, Message::Month).width(Length::Fill),
 ]
+.spacing(6)
+.padding(4)
+.align_y(alignment::Vertical::Center)
 ```
 
 ![roller](tests/snapshots/extra_roller.png)
@@ -404,23 +419,26 @@ use iced_embedded_graphics::extra_widgets::chart::Kind;
 
 column![
     chart()
-        .series(&temperatures, ORANGE)
+        .series(&TEMPERATURES, ORANGE)
         .range(15.0..=25.0)
         .labels(true)
         .height(70),
     row![
         chart()
-            .series(&humidity, BLUE)
+            .series(&HUMIDITY, BLUE)
             .line_width(1)
             .points(2)
             .divisions(2, 0),
         chart()
             .kind(Kind::Bar)
-            .series(&bars, ORANGE)
-            .series(&other, BLUE)
+            .series(&SALES, ORANGE)
+            .series(&COSTS, BLUE)
             .divisions(1, 0),
-    ],
+    ]
+    .spacing(4),
 ]
+.spacing(4)
+.padding(4)
 ```
 
 ![chart](tests/snapshots/extra_chart.png)
@@ -434,21 +452,35 @@ so typing, backspace, Enter (`on_submit`) and the cursor work as usual:
 ```rust,ignore
 use iced_embedded_graphics::extra_widgets::keyboard::{Shape, keyboard};
 
-fn update(&mut self, message: Message) {
-    match message {
-        Message::Keyboard(focused) => self.keyboard = focused,
-        Message::NameChanged(name) => self.name = name,
-    }
+struct Form {
+    name: String,
+    keyboard: bool,
+    shape: Shape,
 }
 
-fn view(&self) -> Element<'_, Message, Theme, R> {
-    let form = column![text_input("Name", &self.name).on_input(Message::NameChanged)];
+impl Form {
+    fn update(&mut self, message: Message) {
+        match message {
+            Message::Keyboard(focused) => self.keyboard = focused,
+            Message::NameChanged(name) => self.name = name,
+        }
+    }
 
-    keyboard(form)
-        .shape(Shape::Round) // or Shape::Rectangle (the default)
-        .visible(self.keyboard)
-        .on_focus_change(Message::Keyboard)
-        .into()
+    fn view(&self) -> Element<'_, Message, Theme, R> {
+        let form = center(
+            text_input("Name", &self.name)
+                .id("name")
+                .width(160)
+                .on_input(Message::NameChanged),
+        );
+
+        keyboard(form)
+            // Shape::Round or Shape::Rectangle (the default)
+            .shape(self.shape)
+            .visible(self.keyboard)
+            .on_focus_change(Message::Keyboard)
+            .into()
+    }
 }
 ```
 

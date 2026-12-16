@@ -32,7 +32,7 @@ the future `embedded-graphics` renderer"), but this crate depends on the
 
 ```sh
 cargo test --features canvas,image          # unit + golden image tests (host)
-BLESS=1 cargo test --features canvas --test golden   # regenerate tests/snapshots/*.png
+BLESS=1 cargo test --features canvas --test golden --test gallery  # regenerate tests/snapshots/*.png
 cargo clippy --all-targets --features canvas,image
 cargo clippy -p simulator
 cargo fmt --check
@@ -58,7 +58,9 @@ change is intended.
 
 Every widget has a code sample and a golden snapshot in the README's
 **Widget gallery** (ADR 0026): a new widget, or a change to how one looks or
-is used, updates its gallery entry in the same change.
+is used, updates its gallery entry in the same change. The scenes live in
+`tests/gallery.rs`, and a test checks that the README shows exactly their
+code (ADR 0028).
 
 ### Working against a local iced-nostd checkout
 
@@ -130,5 +132,6 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0023](docs/adr/0023-tasks-and-subscriptions-from-iced-nostd.md) | Tasks and subscriptions from iced-nostd | Accepted |
 | [0024](docs/adr/0024-extra-widgets-drawn-with-a-shape-renderer.md) | Extra widgets drawn with a shape renderer | Accepted, amended by 0025 |
 | [0025](docs/adr/0025-keyboard-among-the-extra-widgets.md) | The keyboard among the extra widgets | Accepted |
-| [0026](docs/adr/0026-every-widget-in-the-readme-widget-gallery.md) | Every widget in the README widget gallery | Accepted |
+| [0026](docs/adr/0026-every-widget-in-the-readme-widget-gallery.md) | Every widget in the README widget gallery | Accepted, amended by 0028 |
 | [0027](docs/adr/0027-damage-tracking-by-columns.md) | Damage tracking by columns | Accepted |
+| [0028](docs/adr/0028-readme-gallery-checked-by-tests.md) | README gallery checked by tests | Accepted |

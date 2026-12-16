@@ -24,8 +24,8 @@ with any `embedded-graphics` `DrawTarget`.
 - **Touch input**: `TouchTracker` turns polled touch controller samples
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
-  `arc`, `bar`, `button_matrix`, `gauge`, `led`, `spinner`, `roller`,
-  `chart` and an on-screen
+  `arc`, `bar`, `button_matrix`, `gauge`, `led`, `message_box`, `spinner`,
+  `roller`, `chart` and an on-screen
   `keyboard` that types into `text_input` by touch, on rectangular and round
   screens. See the [widget gallery](#widget-gallery).
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
@@ -414,6 +414,39 @@ row![
 | `Theme::Dark` | `Theme::Light` |
 |---|---|
 | ![leds, dark](tests/snapshots/extra_led_dark.png) | ![leds, light](tests/snapshots/extra_led_light.png) |
+
+#### Message box
+
+A modal dialog with a title, a text and buttons. Put it on top of the
+screen in a `stack` while it is open: its backdrop dims the screen and keeps
+touches and clicks from reaching what is behind, and tapping it sends
+`on_close`.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::message_box;
+use iced_embedded_graphics::widget::button;
+
+let files = column![
+    text("Files").size(20),
+    button("report.pdf"),
+    button("photo.qoi"),
+]
+.spacing(8)
+.padding(8)
+// The stack takes the size of its first layer: the whole screen.
+.width(Length::Fill)
+.height(Length::Fill);
+
+stack![
+    files,
+    message_box("Delete?", "photo.qoi will be lost.")
+        .button("Cancel", Message::Cancel)
+        .button("Delete", Message::Delete)
+        .on_close(Message::Cancel),
+]
+```
+
+![message box](tests/snapshots/extra_message_box.png)
 
 #### Spinner
 

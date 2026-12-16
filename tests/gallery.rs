@@ -69,6 +69,8 @@ enum Message {
     Hour(u8),
     Key(usize),
     Mode(usize),
+    Cancel,
+    Delete,
 }
 
 fn iced_widgets<'a>() -> Element<'a, Message, Theme, R> {
@@ -290,6 +292,41 @@ fn leds<'a>() -> Element<'a, Message, Theme, R> {
 fn led() {
     assert_snapshot("extra_led_dark", &render(leds(), &Theme::Dark, 160, 40));
     assert_snapshot("extra_led_light", &render(leds(), &Theme::Light, 160, 40));
+}
+
+fn message_boxes<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: message box
+    use iced_embedded_graphics::extra_widgets::message_box;
+    use iced_embedded_graphics::widget::button;
+
+    let files = column![
+        text("Files").size(20),
+        button("report.pdf"),
+        button("photo.qoi"),
+    ]
+    .spacing(8)
+    .padding(8)
+    // The stack takes the size of its first layer: the whole screen.
+    .width(Length::Fill)
+    .height(Length::Fill);
+
+    stack![
+        files,
+        message_box("Delete?", "photo.qoi will be lost.")
+            .button("Cancel", Message::Cancel)
+            .button("Delete", Message::Delete)
+            .on_close(Message::Cancel),
+    ]
+    // end
+    .into()
+}
+
+#[test]
+fn message_box() {
+    assert_snapshot(
+        "extra_message_box",
+        &render(message_boxes(), &Theme::Dark, 240, 160),
+    );
 }
 
 fn spinners<'a>() -> Element<'a, Message, Theme, R> {

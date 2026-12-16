@@ -7,7 +7,8 @@
 //!   crate's [`Renderer`](crate::Renderer), and do not need the `canvas`
 //!   feature.
 //! - [`bar`](mod@bar), [`button_matrix`](mod@button_matrix),
-//!   [`roller`](mod@roller) and the on-screen
+//!   [`message_box`](mod@message_box), [`roller`](mod@roller) and the
+//!   on-screen
 //!   [`keyboard`](mod@keyboard) only draw quads and text: they work with any
 //!   iced (text) renderer.
 pub mod arc;
@@ -17,6 +18,7 @@ pub mod chart;
 pub mod gauge;
 pub mod keyboard;
 pub mod led;
+pub mod message_box;
 pub mod roller;
 mod shape;
 pub mod spinner;
@@ -30,6 +32,7 @@ pub use chart::{Chart, chart};
 pub use gauge::{Gauge, gauge};
 pub use keyboard::{Keyboard, keyboard};
 pub use led::{Led, led};
+pub use message_box::{MessageBox, message_box};
 pub use roller::{Roller, roller};
 pub use spinner::{Spinner, spinner};
 

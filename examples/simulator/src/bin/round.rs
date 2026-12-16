@@ -1,8 +1,9 @@
-//! The round thermostat of `examples/round-app` as it runs on the
+//! The round UIs of `examples/round-app` as they run on the
 //! ESP32-2424S012 (240×240 GC9A01), in the SDL simulator.
 //!
 //! ```sh
-//! cargo run -p simulator --bin round
+//! cargo run -p simulator --bin round                # the thermostat
+//! cargo run -p simulator --bin round -- --app wifi  # the on-screen keyboard
 //! cargo run -p simulator --bin round -- --scale 1   # real size
 //! ```
 //!
@@ -19,12 +20,21 @@ use embedded_graphics_simulator::{
 use iced_embedded_graphics::TouchTracker;
 use iced_embedded_graphics::core::time::Instant;
 use iced_embedded_graphics::core::{Point as IPoint, Size as ISize, clipboard};
-use iced_embedded_graphics::runtime::Instance;
+use iced_embedded_graphics::runtime::{Instance, Program};
+use round_app::wifi::WifiSetup;
 use round_app::{R, SIZE, Thermostat};
 
 const STRIP_ROWS: usize = 16;
 
 fn main() {
+    match arg("--app").as_deref() {
+        None | Some("thermostat") => run(Thermostat::default()),
+        Some("wifi") => run(WifiSetup::default()),
+        Some(app) => panic!("unknown app {app}: use thermostat or wifi"),
+    }
+}
+
+fn run<P: Program<Renderer = R>>(program: P) {
     let mut display = SimulatorDisplay::<Rgb565>::new(Size::new(SIZE, SIZE));
     let mut window = Window::new(
         "ESP32-2424S012 (GC9A01 240×240)",
@@ -32,10 +42,8 @@ fn main() {
     );
 
     let mut renderer = R::new();
-    let mut instance = Instance::new(
-        Thermostat::default(),
-        ISize::new(SIZE as f32, SIZE as f32),
-    );
+    let mut instance =
+        Instance::new(program, ISize::new(SIZE as f32, SIZE as f32));
     let mut strip = vec![Rgb565::BLACK; SIZE as usize * STRIP_ROWS];
     let mut tracker = TouchTracker::new();
     let mut finger: Option<IPoint> = None;
@@ -101,19 +109,29 @@ fn main() {
 
 /// The window scale from `--scale N` (2 by default).
 fn scale() -> u32 {
+    arg("--scale").map_or(2, |value| {
+        value
+            .parse()
+            .ok()
+            .filter(|scale| *scale > 0)
+            .expect("--scale expects a positive integer")
+    })
+}
+
+/// The value after a command line option, if given.
+fn arg(name: &str) -> Option<String> {
     let mut args = std::env::args().skip(1);
 
     while let Some(arg) = args.next() {
-        if arg == "--scale" {
-            return args
-                .next()
-                .and_then(|value| value.parse().ok())
-                .filter(|scale| *scale > 0)
-                .expect("--scale expects a positive integer");
+        if arg == name {
+            return Some(
+                args.next()
+                    .unwrap_or_else(|| panic!("{name} expects a value")),
+            );
         }
     }
 
-    2
+    None
 }
 
 /// Hides the pixels outside the circle, which the round panel does not

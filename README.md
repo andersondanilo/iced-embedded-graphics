@@ -144,7 +144,9 @@ fn view(&self) -> Element<'_, Message, Theme, R> {
 When visible, the content is laid out above the keyboard. On a round screen
 each row fits the circle. The pages are letters (tap shift once for a
 capital, twice for caps lock), digits and symbols, and accented letters; the
-hide key unfocuses the input. See ADR 0018.
+hide key unfocuses the input. Put content that may not fit above the
+keyboard in a `scrollable`: dragging it scrolls without unfocusing the
+input. See ADRs 0018 and 0019.
 
 ### Custom fonts
 

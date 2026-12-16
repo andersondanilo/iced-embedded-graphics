@@ -4,7 +4,8 @@ Date: 2026-12-15
 
 ## Status
 
-Accepted
+Accepted. Touches on the content while the keyboard is shown are amended by
+[ADR 0019](0019-drags-on-the-content-scroll-while-the-keyboard-is-shown.md).
 
 ## Context
 

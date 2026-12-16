@@ -39,6 +39,7 @@ cargo fmt --check
 cargo run -p simulator                       # SDL desktop demo (needs SDL2)
 cargo run -p simulator --bin round           # the round 240x240 UI, mouse as touch
 cargo run -p simulator --bin round -- --app wifi  # the round on-screen keyboard and tasks
+cargo run -p simulator --bin round -- --app extra-widgets  # arc, gauge, LEDs, roller, spinner, chart
 cargo test -p round-app                      # drives the round UI with touch events
 (cd examples/esp32-2424s012 && cargo build --release)  # ESP32-2424S012 firmware
 cargo run -p fontgen                         # regenerate src/text/fonts/*.egf
@@ -76,7 +77,7 @@ Use **Conventional Commits** (ADR 0012): `type(scope): summary`.
 - Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `style`, `revert`.
 - Scopes: `raster`, `quad`, `text`, `canvas`, `image`, `fonts`, `input`,
-  `adr`, `examples`, `deps`.
+  `extra-widgets`, `adr`, `examples`, `deps`.
 - Breaking changes: `feat(text)!: ...` and/or a `BREAKING CHANGE:` footer.
 - One logical change per commit; build and tests pass at every commit.
 

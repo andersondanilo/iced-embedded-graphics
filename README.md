@@ -23,6 +23,9 @@ with any `embedded-graphics` `DrawTarget`.
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **On-screen keyboard**: `keyboard(content)` types into `text_input` by
   touch, on rectangular and round screens, with symbols and accented letters.
+- **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
+  `arc`, `gauge`, `led`, `spinner`, `roller` and `chart`, without the
+  `canvas` feature.
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
   `Rgb888` (`Rgb565`, `Rgb888`, `Gray8`, `BinaryColor`...), with alpha
   blending in the strip buffer.
@@ -182,6 +185,35 @@ keyboard in a `scrollable`: dragging it scrolls without unfocusing the
 input. `drag_to_scroll(true)` does the same with the keyboard hidden, so a
 list of buttons scrolls from anywhere. See ADRs 0018 to 0020.
 
+### Extra widgets
+
+`extra_widgets` adds LVGL-style widgets that iced lacks. They draw their
+arcs and circles as filled paths with vertices on a fixed angle grid, so
+damage tracking only resends the strips around the parts that changed (ADR
+0024).
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::{arc, chart, gauge, led, roller, spinner};
+
+column![
+    // A value along a circular track, dragged with a finger.
+    arc(0.0..=100.0, self.level).on_change(Message::Level).step(1.0).size(160),
+    // A round scale with ticks, labels, a red zone and a needle.
+    gauge(0.0..=120.0, self.speed).section(90.0..=120.0, RED).size(120),
+    // A light that glows, dims or goes dark.
+    row![led().on(self.online), led().color(RED).brightness(0.5)],
+    // A turning arc, animated from redraw requests.
+    spinner().size(32),
+    // A scroll wheel picker: drag, tap or use the mouse wheel.
+    roller(&MODES, Some(&self.mode), Message::Mode).visible_rows(3),
+    // Lines or bars over a grid.
+    chart().series(&self.history, ORANGE).range(0.0..=100.0).height(80),
+]
+```
+
+Custom widgets can draw the same shapes with `extra_widgets::Path` and the
+`extra_widgets::Renderer` trait.
+
 ### Custom fonts
 
 Pick other bundled sizes, or your own EGF fonts generated with
@@ -218,6 +250,7 @@ type R = Renderer<embedded_graphics::pixelcolor::Rgb565, MyFonts>;
 cargo run -p simulator              # 320×240 SDL desktop demo (needs SDL2)
 cargo run -p simulator --bin round  # round 240×240 thermostat (room temperature ticks every second)
 cargo run -p simulator --bin round -- --app wifi  # round on-screen keyboard, focus and connection tasks
+cargo run -p simulator --bin round -- --app extra-widgets  # arc, gauge, LEDs, roller, spinner and chart
 cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 ```
 
@@ -231,6 +264,8 @@ cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 | Round thermostat (`examples/round-app`) | Round keyboard (`--app wifi`) |
 |---|---|
 | ![round thermostat](examples/round-app/screenshot.png) | ![round keyboard](examples/round-app/keyboard.png) |
+
+![extra widgets tour (`--app extra-widgets`)](examples/round-app/extra-widgets.png)
 
 The bare-metal smoke binary links a full demo (text, icons, canvas, image) at
 about **122 KB `.text` + 174 KB `.rodata`** in release (≈120 KB of that is

@@ -1,5 +1,7 @@
 //! Drives the thermostat with touch events through `Instance`, presents it
 //! with damage tracking, and writes the frames to `target/round-app/`.
+mod common;
+
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics_simulator::{OutputSettingsBuilder, SimulatorDisplay};
@@ -18,6 +20,8 @@ struct Harness {
     display: SimulatorDisplay<Rgb565>,
     buffer: Vec<Rgb565>,
     tracker: TouchTracker,
+    /// What the last frame sent.
+    sent: common::Sent,
 }
 
 impl Harness {
@@ -31,6 +35,7 @@ impl Harness {
             display: SimulatorDisplay::new(Size::new(SIZE, SIZE)),
             buffer: vec![Rgb565::BLACK; SIZE as usize * 16],
             tracker: TouchTracker::new(),
+            sent: common::Sent::default(),
         }
     }
 
@@ -57,13 +62,13 @@ impl Harness {
             &mut self.renderer,
             &mut clipboard::Null,
         );
-        self.renderer
-            .present_damaged(
-                &mut self.display,
-                &mut self.buffer,
-                self.instance.background_color(),
-            )
-            .unwrap()
+        self.sent = common::present(
+            &mut self.renderer,
+            &mut self.display,
+            &mut self.buffer,
+            self.instance.background_color(),
+        );
+        self.sent.strips
     }
 
     fn save(&self, name: &str) {
@@ -99,8 +104,14 @@ fn drag_the_gauge_and_tap_buttons() {
     // knob and the value in the centre.
     h.touch(at(-0.45 * PI));
     let sent = h.frame();
-    println!("small drag: {sent}/15 strips");
+    println!(
+        "small drag: {sent}/15 strips, {} of {} pixels",
+        h.sent.pixels,
+        SIZE * SIZE
+    );
     assert!(sent <= 7, "a small drag sent {sent}/15 strips");
+    // Only the columns that changed: a quarter of those strips.
+    assert!(h.sent.pixels <= 6_000, "a small drag sent {:?}", h.sent);
 
     h.touch(at(0.25 * PI));
     let _ = h.frame();

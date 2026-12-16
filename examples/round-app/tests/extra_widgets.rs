@@ -1,6 +1,8 @@
 //! Drives the extra widgets tour with touch events through `Instance`,
 //! presents it with damage tracking, and writes the frames to
 //! `target/round-app/`.
+mod common;
+
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics_simulator::{OutputSettingsBuilder, SimulatorDisplay};
@@ -19,6 +21,8 @@ struct Harness {
     display: SimulatorDisplay<Rgb565>,
     buffer: Vec<Rgb565>,
     tracker: TouchTracker,
+    /// What the last frame sent.
+    sent: common::Sent,
     now: Instant,
 }
 
@@ -33,6 +37,7 @@ impl Harness {
             display: SimulatorDisplay::new(Size::new(SIZE, SIZE)),
             buffer: vec![Rgb565::BLACK; SIZE as usize * 16],
             tracker: TouchTracker::new(),
+            sent: common::Sent::default(),
             now: Instant::ZERO,
         }
     }
@@ -60,13 +65,13 @@ impl Harness {
             &mut self.renderer,
             &mut clipboard::Null,
         );
-        self.renderer
-            .present_damaged(
-                &mut self.display,
-                &mut self.buffer,
-                self.instance.background_color(),
-            )
-            .unwrap()
+        self.sent = common::present(
+            &mut self.renderer,
+            &mut self.display,
+            &mut self.buffer,
+            self.instance.background_color(),
+        );
+        self.sent.strips
     }
 
     /// Touches `at` and lifts the finger.
@@ -120,8 +125,13 @@ fn drag_the_arc() {
     // value in the middle, not the whole ring.
     h.touch(on_track(-0.45 * PI));
     let sent = h.frame();
-    println!("small drag: {sent}/15 strips");
+    println!(
+        "small drag: {sent}/15 strips, {} of {} pixels",
+        h.sent.pixels,
+        SIZE * SIZE
+    );
     assert!(sent <= 9, "a small drag sent {sent}/15 strips");
+    assert!(h.sent.pixels <= 15_000, "a small drag sent {:?}", h.sent);
 
     // Past the end and into the gap: the level stops at the maximum.
     h.touch(on_track(0.25 * PI));

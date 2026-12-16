@@ -119,9 +119,9 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0012](docs/adr/0012-use-conventional-commits.md) | Use Conventional Commits | Accepted |
 | [0013](docs/adr/0013-antialiased-geometry.md) | Anti-aliased geometry | Accepted |
 | [0014](docs/adr/0014-antialiased-proportional-default-font.md) | Anti-aliased proportional default font | Accepted |
-| [0015](docs/adr/0015-damage-tracking-with-strip-fingerprints.md) | Damage tracking with strip fingerprints | Accepted, amended by 0017 |
+| [0015](docs/adr/0015-damage-tracking-with-strip-fingerprints.md) | Damage tracking with strip fingerprints | Accepted, amended by 0017 and 0027 |
 | [0016](docs/adr/0016-board-examples-as-standalone-crates.md) | Board examples as standalone crates | Accepted |
-| [0017](docs/adr/0017-per-strip-polygon-fingerprints.md) | Per-strip polygon fingerprints | Accepted |
+| [0017](docs/adr/0017-per-strip-polygon-fingerprints.md) | Per-strip polygon fingerprints | Accepted, amended by 0027 |
 | [0018](docs/adr/0018-on-screen-keyboard-as-event-synthesizing-wrapper.md) | On-screen keyboard as an event-synthesizing wrapper | Accepted, amended by 0019 and 0025 |
 | [0019](docs/adr/0019-drags-on-the-content-scroll-while-the-keyboard-is-shown.md) | Drags on the content scroll while the keyboard is shown | Accepted, extended by 0020 |
 | [0020](docs/adr/0020-opt-in-drag-to-scroll-with-the-keyboard-hidden.md) | Opt-in drag to scroll with the keyboard hidden | Accepted |
@@ -131,3 +131,4 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0024](docs/adr/0024-extra-widgets-drawn-with-a-shape-renderer.md) | Extra widgets drawn with a shape renderer | Accepted, amended by 0025 |
 | [0025](docs/adr/0025-keyboard-among-the-extra-widgets.md) | The keyboard among the extra widgets | Accepted |
 | [0026](docs/adr/0026-every-widget-in-the-readme-widget-gallery.md) | Every widget in the README widget gallery | Accepted |
+| [0027](docs/adr/0027-damage-tracking-by-columns.md) | Damage tracking by columns | Accepted |

@@ -18,7 +18,9 @@ with any `embedded-graphics` `DrawTarget`.
   needed.
 - **Damage tracking**: `present_damaged` fingerprints the primitives of each
   strip and only rasterizes and sends the strips that changed since the last
-  frame, which matters a lot on SPI displays.
+  frame, and within them only the columns that changed, which matters a lot
+  on SPI displays (dragging the round thermostat's gauge sends under a tenth
+  of the screen).
 - **Touch input**: `TouchTracker` turns polled touch controller samples
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):

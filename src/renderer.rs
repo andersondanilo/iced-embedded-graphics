@@ -1,7 +1,7 @@
 //! The [`Renderer`].
 use crate::color::{DisplayColor, Paint, opaque};
 use crate::convert::{self, intersect, is_empty};
-use crate::damage;
+use crate::damage::{self, Piece, Pieces};
 use crate::gradient::{Dither, Ramp};
 use crate::primitive::{Item, Polygon, Primitive, Quad};
 use crate::raster::polygon::{self, ONE};
@@ -43,6 +43,7 @@ pub struct Renderer<C, F = DefaultFonts> {
     damage: Option<Damage>,
     hashes: Vec<u64>,
     polygon_hashes: Vec<u64>,
+    pieces: Vec<Pieces>,
     _fonts: PhantomData<fn() -> F>,
 }
 
@@ -52,6 +53,7 @@ struct Damage {
     area: Rectangle,
     rows: u32,
     hashes: Vec<u64>,
+    pieces: Vec<Pieces>,
 }
 
 impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
@@ -71,6 +73,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             damage: None,
             hashes: Vec::new(),
             polygon_hashes: Vec::new(),
+            pieces: Vec::new(),
             _fonts: PhantomData,
         }
     }
@@ -137,14 +140,16 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
     }
 
     /// Draws only the strips that changed since the last call, and returns
-    /// how many strips were sent to `target`.
+    /// how many strips were sent (in whole or in part) to `target`.
     ///
     /// Strips are the same as in [`Renderer::present`]. For every strip the
     /// renderer keeps a fingerprint of the primitives that touch it (and of
     /// the background); a strip is rasterized and sent only when its
-    /// fingerprint differs from the previous call (ADR 0015). The first call,
-    /// or any call after the target size, strip height or background change,
-    /// sends everything.
+    /// fingerprint differs from the previous call (ADR 0015). Within a
+    /// changed strip, only the columns where something changed are drawn and
+    /// sent (ADR 0027), so the target receives rectangles narrower than the
+    /// screen. The first call, or any call after the target size, strip
+    /// height or background change, sends everything.
     ///
     /// The target must still hold what the previous call sent. Call
     /// [`Renderer::invalidate`] if something else drew on it.
@@ -170,6 +175,11 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
         hashes.clear();
         hashes.resize(count, damage::seed(background));
 
+        let mut pieces = core::mem::take(&mut self.pieces);
+        pieces.resize_with(count, Pieces::default);
+        pieces.truncate(count);
+        pieces.iter_mut().for_each(Pieces::clear);
+
         let top = area.top_left.y;
         let bottom = top + area.size.height as i32;
 
@@ -189,7 +199,14 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
                 let strips = &mut self.polygon_hashes;
                 strips.clear();
                 strips.resize(last - first + 1, 0);
-                damage::polygon_strips(polygon, &area, rows, first, strips);
+                damage::polygon_strips(
+                    polygon,
+                    &area,
+                    rows,
+                    first,
+                    strips,
+                    &mut pieces[first..=last],
+                );
 
                 for (hash, polygon) in
                     hashes[first..=last].iter_mut().zip(strips)
@@ -198,16 +215,27 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
                 }
             } else {
                 let fingerprint = damage::fingerprint(item);
+                let piece = Piece {
+                    hash: fingerprint,
+                    x0: item.clip.top_left.x,
+                    x1: item.clip.top_left.x + item.clip.size.width as i32,
+                };
 
-                for hash in &mut hashes[first..=last] {
+                for (hash, strip) in hashes[first..=last]
+                    .iter_mut()
+                    .zip(&mut pieces[first..=last])
+                {
                     *hash = damage::mix(*hash, fingerprint);
+                    strip.push(piece);
                 }
             }
         }
 
+        pieces.iter_mut().for_each(Pieces::finish);
+
         let previous = match self.damage.take() {
             Some(damage) if damage.area == area && damage.rows == rows => {
-                Some(damage.hashes)
+                Some(damage)
             }
             _ => None,
         };
@@ -215,20 +243,38 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
         let mut sent = 0;
 
         for (index, strip) in strip_areas(area, rows).enumerate() {
-            if previous
-                .as_ref()
-                .is_some_and(|previous| previous[index] == hashes[index])
-            {
-                continue;
-            }
+            let window = match &previous {
+                Some(previous) if previous.hashes[index] == hashes[index] => {
+                    continue;
+                }
+                // Only the columns of the pieces that changed (ADR 0027).
+                Some(previous) => damage::changed_columns(
+                    &previous.pieces[index],
+                    &pieces[index],
+                )
+                .map(|(x0, x1)| columns(&strip, x0, x1))
+                .filter(|window| !is_empty(window))
+                .unwrap_or(strip),
+                None => strip,
+            };
 
-            let pixels = self.draw_strip(strip, buffer, background);
-            target.fill_contiguous(&strip, pixels.iter().copied())?;
+            let pixels = self.draw_strip(window, buffer, background);
+            target.fill_contiguous(&window, pixels.iter().copied())?;
             sent += 1;
         }
 
-        self.hashes = previous.unwrap_or_default();
-        self.damage = Some(Damage { area, rows, hashes });
+        let (old_hashes, old_pieces) = previous
+            .map(|damage| (damage.hashes, damage.pieces))
+            .unwrap_or_default();
+
+        self.hashes = old_hashes;
+        self.pieces = old_pieces;
+        self.damage = Some(Damage {
+            area,
+            rows,
+            hashes,
+            pieces,
+        });
 
         Ok(sent)
     }
@@ -364,6 +410,18 @@ fn strips<C, D: DrawTarget<Color = C>>(
     assert!(rows > 0, "the strip buffer must hold at least one row");
 
     Some((area, (rows as u32).min(area.size.height)))
+}
+
+/// The columns `[x0, x1)` of `strip`.
+fn columns(strip: &Rectangle, x0: i32, x1: i32) -> Rectangle {
+    let left = strip.top_left.x;
+    let right = left + strip.size.width as i32;
+    let (x0, x1) = (x0.clamp(left, right), x1.clamp(left, right));
+
+    Rectangle::new(
+        Point::new(x0, strip.top_left.y),
+        Size::new((x1 - x0) as u32, strip.size.height),
+    )
 }
 
 /// The strips of `rows` rows covering `area`, from top to bottom.
@@ -744,6 +802,88 @@ mod tests {
             .present_damaged(&mut display, &mut buffer, Color::WHITE)
             .unwrap();
         assert_eq!(sent, 4);
+    }
+
+    /// A display that records the areas sent to it.
+    struct Areas(TestDisplay, Vec<Rectangle>);
+
+    impl embedded_graphics::geometry::OriginDimensions for Areas {
+        fn size(&self) -> Size {
+            self.0.size()
+        }
+    }
+
+    impl DrawTarget for Areas {
+        type Color = Rgb888;
+        type Error = core::convert::Infallible;
+
+        fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+        where
+            I: IntoIterator<Item = embedded_graphics::Pixel<Rgb888>>,
+        {
+            self.0.draw_iter(pixels)
+        }
+
+        fn fill_contiguous<I>(
+            &mut self,
+            area: &Rectangle,
+            colors: I,
+        ) -> Result<(), Self::Error>
+        where
+            I: IntoIterator<Item = Rgb888>,
+        {
+            self.1.push(*area);
+            self.0.fill_contiguous(area, colors)
+        }
+    }
+
+    #[test]
+    fn damage_sends_only_the_changed_columns() {
+        let scene = |renderer: &mut Renderer<Rgb888>, x: f32| {
+            renderer.reset(rect(0.0, 0.0, 40.0, 8.0));
+            renderer.fill_quad(
+                renderer::Quad {
+                    bounds: rect(1.0, 1.0, 6.0, 6.0),
+                    ..renderer::Quad::default()
+                },
+                Color::WHITE,
+            );
+            renderer.fill_quad(
+                renderer::Quad {
+                    bounds: rect(x, 2.0, 4.0, 4.0),
+                    ..renderer::Quad::default()
+                },
+                Color::from_rgb(1.0, 0.0, 0.0),
+            );
+        };
+
+        let mut renderer = Renderer::<Rgb888>::new();
+        let mut display = Areas(TestDisplay::new(40, 8), Vec::new());
+        let mut buffer = [Rgb888::BLACK; 40 * 8];
+
+        scene(&mut renderer, 20.0);
+        let _ = renderer
+            .present_damaged(&mut display, &mut buffer, Color::BLACK)
+            .unwrap();
+        display.1.clear();
+
+        // The red quad moves right by 6: columns 20..30 change.
+        scene(&mut renderer, 26.0);
+        let sent = renderer
+            .present_damaged(&mut display, &mut buffer, Color::BLACK)
+            .unwrap();
+
+        assert_eq!(sent, 1);
+        assert_eq!(
+            display.1,
+            [Rectangle::new(Point::new(20, 0), Size::new(10, 8))]
+        );
+
+        let mut full = TestDisplay::new(40, 8);
+        renderer
+            .present(&mut full, &mut buffer, Color::BLACK)
+            .unwrap();
+        assert_eq!(display.0.pixels, full.pixels);
     }
 
     /// One polygon with a fixed square at the top and a square at `x` in

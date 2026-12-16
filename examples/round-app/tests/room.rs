@@ -2,6 +2,8 @@
 //!
 //! In its own test binary: the frame clock is global, and the other tests
 //! expect it to stay still.
+mod common;
+
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics_simulator::SimulatorDisplay;
@@ -30,13 +32,13 @@ fn the_room_follows_the_target_every_second() {
         }
 
         instance.redraw(at, &mut renderer, &mut clipboard::Null);
-        renderer
-            .present_damaged(
-                &mut display,
-                &mut buffer,
-                instance.background_color(),
-            )
-            .unwrap()
+        common::present(
+            &mut renderer,
+            &mut display,
+            &mut buffer,
+            instance.background_color(),
+        )
+        .strips
     };
     let second = |n: u64| Instant::ZERO + Duration::from_secs(n);
 

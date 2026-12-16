@@ -1,6 +1,8 @@
 //! Fills the Wi-Fi setup with touch events through `Instance` (typing,
 //! scrolling, picking a nearby network), presents it with damage tracking,
 //! and writes the frames to `target/round-app/`.
+mod common;
+
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics_simulator::{OutputSettingsBuilder, SimulatorDisplay};
@@ -58,14 +60,13 @@ impl Harness {
                 &mut self.renderer,
                 &mut clipboard::Null,
             );
-            sent += self
-                .renderer
-                .present_damaged(
-                    &mut self.display,
-                    &mut self.buffer,
-                    self.instance.background_color(),
-                )
-                .unwrap();
+            sent += common::present(
+                &mut self.renderer,
+                &mut self.display,
+                &mut self.buffer,
+                self.instance.background_color(),
+            )
+            .strips;
         }
     }
 

@@ -6,10 +6,24 @@
 //! the mouse wheel. With [`infinite`](Roller::infinite), the options wrap
 //! around.
 //!
-//! ```rust,ignore
+//! ```rust
+//! # use iced_embedded_graphics::core::{Color, Element};
+//! # use iced_embedded_graphics::widget::Theme;
+//! # type R = iced_embedded_graphics::Renderer<
+//! #     iced_embedded_graphics::embedded_graphics::pixelcolor::Rgb565,
+//! # >;
+//! # #[derive(Debug, Clone)]
+//! # enum Message { MonthSelected(&'static str) }
+//! # const MONTHS: [&str; 3] = ["January", "February", "March"];
+//! # struct Calendar { month: &'static str }
+//! # impl Calendar {
+//! # fn view(&self) -> Element<'_, Message, Theme, R> {
 //! use iced_embedded_graphics::extra_widgets::roller;
 //!
 //! roller(MONTHS, Some(self.month), Message::MonthSelected).visible_rows(5)
+//! #   .into()
+//! # }
+//! # }
 //! ```
 use crate::pointer::{Pointer, pointer};
 

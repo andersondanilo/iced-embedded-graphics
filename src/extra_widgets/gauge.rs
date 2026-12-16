@@ -1,13 +1,24 @@
 //! A gauge: a round scale with ticks, labels, colored sections and a
 //! needle pointing at a value, like LVGL's scale with a needle.
 //!
-//! ```rust,ignore
+//! ```rust
+//! # use iced_embedded_graphics::core::{Color, Element};
+//! # use iced_embedded_graphics::widget::Theme;
+//! # type R = iced_embedded_graphics::Renderer<
+//! #     iced_embedded_graphics::embedded_graphics::pixelcolor::Rgb565,
+//! # >;
+//! # struct Car { speed: f32 }
+//! # impl Car {
+//! # fn view(&self) -> Element<'_, (), Theme, R> {
 //! use iced_embedded_graphics::extra_widgets::gauge;
 //!
 //! gauge(0.0..=120.0, self.speed)
 //!     .ticks(6, 4)
 //!     .section(90.0..=120.0, Color::from_rgb8(0xe0, 0x40, 0x40))
 //!     .size(160)
+//! #   .into()
+//! # }
+//! # }
 //! ```
 use super::shape::{self, Cap, Path};
 

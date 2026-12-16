@@ -9,12 +9,22 @@ use iced_core::{Event, Point};
 /// [`TouchTracker::update`] and queue the returned event, e.g. with
 /// `Instance::queue_event`. Only one finger is tracked.
 ///
-/// ```rust,ignore
+/// ```rust
+/// # use iced_embedded_graphics::TouchTracker;
+/// # use iced_embedded_graphics::core::Point;
+/// # /// A touch controller driver, e.g. for a CST816.
+/// # struct Touch;
+/// # impl Touch { fn read(&mut self) -> Option<(u16, u16)> { Some((10, 20)) } }
+/// # let mut touch = Touch;
+/// # let mut tracker = TouchTracker::new();
+/// # let mut events = Vec::new();
 /// let sample = touch.read().map(|(x, y)| Point::new(x as f32, y as f32));
 ///
 /// if let Some(event) = tracker.update(sample) {
-///     instance.queue_event(event);
+///     // instance.queue_event(event);
+/// #   events.push(event);
 /// }
+/// # assert_eq!(events.len(), 1);
 /// ```
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct TouchTracker {

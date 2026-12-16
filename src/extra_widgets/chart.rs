@@ -4,7 +4,16 @@
 //! A series can be a slice, a `Vec`, an array or a `VecDeque`: keep a
 //! sliding window of samples in a `VecDeque` and push new ones at the back.
 //!
-//! ```rust,ignore
+//! ```rust
+//! # use iced_embedded_graphics::core::{Color, Element};
+//! # use iced_embedded_graphics::widget::Theme;
+//! # type R = iced_embedded_graphics::Renderer<
+//! #     iced_embedded_graphics::embedded_graphics::pixelcolor::Rgb565,
+//! # >;
+//! # use std::collections::VecDeque;
+//! # struct Weather { temperatures: VecDeque<f32> }
+//! # impl Weather {
+//! # fn view(&self) -> Element<'_, (), Theme, R> {
 //! use iced_embedded_graphics::extra_widgets::chart;
 //!
 //! chart()
@@ -12,6 +21,9 @@
 //!     .range(10.0..=30.0)
 //!     .labels(true)
 //!     .height(80)
+//! #   .into()
+//! # }
+//! # }
 //! ```
 use super::shape::Path;
 

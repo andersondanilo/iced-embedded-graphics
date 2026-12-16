@@ -4,12 +4,26 @@
 //! It animates on its own from the redraw events of the runtime: show it
 //! while a task runs and drop it from the view when the task is done.
 //!
-//! ```rust,ignore
+//! ```rust
+//! # use iced_embedded_graphics::core::{Color, Element};
+//! # use iced_embedded_graphics::widget::Theme;
+//! # type R = iced_embedded_graphics::Renderer<
+//! #     iced_embedded_graphics::embedded_graphics::pixelcolor::Rgb565,
+//! # >;
+//! # use iced_embedded_graphics::widget::{column, text};
+//! # struct Wifi { connecting: bool }
+//! # impl Wifi {
+//! # fn view(&self) -> Element<'_, (), Theme, R> {
 //! use iced_embedded_graphics::extra_widgets::spinner;
+//!
+//! let mut content = column![text("Wi-Fi")];
 //!
 //! if self.connecting {
 //!     content = content.push(spinner().size(40));
 //! }
+//! # content.into()
+//! # }
+//! # }
 //! ```
 use super::shape::{self, Cap, Path};
 

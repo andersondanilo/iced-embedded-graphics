@@ -4,13 +4,26 @@
 //! start of the track to the value and a knob at the value. Put a label in
 //! its middle with a [`stack`](fn@iced_widget::stack).
 //!
-//! ```rust,ignore
+//! ```rust
+//! # use iced_embedded_graphics::core::{Color, Element};
+//! # use iced_embedded_graphics::widget::Theme;
+//! # type R = iced_embedded_graphics::Renderer<
+//! #     iced_embedded_graphics::embedded_graphics::pixelcolor::Rgb565,
+//! # >;
+//! # #[derive(Debug, Clone)]
+//! # enum Message { VolumeChanged(f32) }
+//! # struct Player { volume: f32 }
+//! # impl Player {
+//! # fn view(&self) -> Element<'_, Message, Theme, R> {
 //! use iced_embedded_graphics::extra_widgets::arc;
 //!
 //! arc(0.0..=100.0, self.volume)
 //!     .on_change(Message::VolumeChanged)
 //!     .step(1.0)
 //!     .size(160)
+//! #   .into()
+//! # }
+//! # }
 //! ```
 use super::shape::{self, Cap, Path};
 use crate::pointer::{Pointer, pointer};

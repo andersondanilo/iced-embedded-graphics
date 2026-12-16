@@ -1,12 +1,24 @@
 //! An LED: a round light that glows, dims or goes dark, like LVGL's LED.
 //!
-//! ```rust,ignore
+//! ```rust
+//! # use iced_embedded_graphics::core::{Color, Element};
+//! # use iced_embedded_graphics::widget::Theme;
+//! # type R = iced_embedded_graphics::Renderer<
+//! #     iced_embedded_graphics::embedded_graphics::pixelcolor::Rgb565,
+//! # >;
+//! # use iced_embedded_graphics::widget::row;
+//! # struct Status { connected: bool }
+//! # impl Status {
+//! # fn view(&self) -> Element<'_, (), Theme, R> {
 //! use iced_embedded_graphics::extra_widgets::led;
 //!
 //! row![
 //!     led().on(self.connected),
 //!     led().color(Color::from_rgb8(0xff, 0x40, 0x40)).brightness(0.5),
 //! ]
+//! # .into()
+//! # }
+//! # }
 //! ```
 use super::shape::Path;
 

@@ -11,9 +11,18 @@
 //! it while a text input is focused, with
 //! [`on_focus_change`](Keyboard::on_focus_change):
 //!
-//! ```rust,ignore
+//! ```rust
+//! # use iced_embedded_graphics::core::Element;
+//! # use iced_embedded_graphics::widget::{Theme, column, text_input};
+//! # type R = iced_embedded_graphics::Renderer<
+//! #     iced_embedded_graphics::embedded_graphics::pixelcolor::Rgb565,
+//! # >;
+//! # #[derive(Debug, Clone)]
+//! # enum Message { NameChanged(String), Keyboard(bool) }
+//! # struct Form { name: String, keyboard: bool }
 //! use iced_embedded_graphics::extra_widgets::keyboard::{Shape, keyboard};
 //!
+//! # impl Form {
 //! fn view(&self) -> Element<'_, Message, Theme, R> {
 //!     let form = column![
 //!         text_input("Name", &self.name).on_input(Message::NameChanged),
@@ -25,6 +34,7 @@
 //!         .on_focus_change(Message::Keyboard) // update: self.keyboard = focused
 //!         .into()
 //! }
+//! # }
 //! ```
 //!
 //! The keyboard has three pages: letters (with shift: tap once for one

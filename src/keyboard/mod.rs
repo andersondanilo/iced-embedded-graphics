@@ -30,6 +30,12 @@
 //! The keyboard has three pages: letters (with shift: tap once for one
 //! capital, twice for caps lock), digits and symbols, and accented letters.
 //! The hide key sends `Escape`, which unfocuses the text input.
+//!
+//! While the keyboard is shown, a finger dragged over the content scrolls
+//! the [`scrollable`](fn@iced_widget::scrollable) under it, and the focused
+//! input keeps the focus: put content that may not fit above the keyboard
+//! in a scrollable. Touches on the content are delivered when the finger
+//! lifts without moving (ADR 0019).
 mod layout;
 mod pages;
 
@@ -174,7 +180,27 @@ struct State {
     pressed: Option<usize>,
     /// Whether a widget of the content was focused after the last event.
     focused: bool,
+    /// A finger on the content while the keyboard is shown.
+    content_touch: Option<ContentTouch>,
 }
+
+/// A finger on the content while the keyboard is shown: a tap or a drag.
+///
+/// `text_input` unfocuses on any press outside it, so a press is held back
+/// until the finger either lifts (a tap: the press and lift are delivered
+/// then) or moves (a drag: it scrolls the content with wheel events, which
+/// leave the focus alone).
+#[derive(Debug, Clone, Copy)]
+enum ContentTouch {
+    /// Not moved yet.
+    Pending { id: touch::Finger, start: Point },
+    /// Scrolling the scrollable under `anchor`; the finger was at `last`.
+    Dragging { anchor: Point, last: Point },
+}
+
+/// How far a finger must move on the content, in pixels, to scroll instead
+/// of tap.
+const DRAG_THRESHOLD: f32 = 6.0;
 
 /// Finds out whether any widget is focused.
 struct AnyFocused(bool);
@@ -226,6 +252,33 @@ where
             shell,
             viewport,
         );
+    }
+
+    /// Gives the content a sequence of synthesized events, each in a fresh
+    /// [`Shell`]: a widget capturing one (e.g. a button capturing a press)
+    /// must still see the next (the release).
+    #[allow(clippy::too_many_arguments)]
+    fn forward_all(
+        &mut self,
+        tree: &mut Tree,
+        events: impl IntoIterator<Item = (Event, mouse::Cursor)>,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        for (event, cursor) in events {
+            let mut messages = Vec::new();
+            let mut fresh = Shell::new(&mut messages);
+
+            self.forward(
+                tree, &event, layout, cursor, renderer, clipboard, &mut fresh,
+                viewport,
+            );
+
+            shell.merge(fresh, core::convert::identity);
+        }
     }
 
     /// Publishes `on_focus_change` if the focus of the content changed,
@@ -326,20 +379,136 @@ where
                 modifiers: Modifiers::empty(),
             });
 
-        for event in [pressed, released] {
-            self.forward(
-                tree,
-                &event,
-                layout,
-                mouse::Cursor::Unavailable,
-                renderer,
-                clipboard,
-                shell,
-                viewport,
-            );
-        }
+        self.forward_all(
+            tree,
+            [
+                (pressed, mouse::Cursor::Unavailable),
+                (released, mouse::Cursor::Unavailable),
+            ],
+            layout,
+            renderer,
+            clipboard,
+            shell,
+            viewport,
+        );
 
         self.check_focus(tree, layout, renderer, shell, false);
+    }
+}
+
+impl<Message, Theme, Renderer> Keyboard<'_, Message, Theme, Renderer>
+where
+    Theme: Catalog,
+    Renderer: text::Renderer<Font = Font>,
+{
+    /// Handles a touch on the content while the keyboard is shown (see
+    /// [`ContentTouch`]). Returns whether the event was handled.
+    #[allow(clippy::too_many_arguments)]
+    fn touch_content(
+        &mut self,
+        event: touch::Event,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) -> bool {
+        let state = tree.state.downcast_mut::<State>();
+
+        match (event, state.content_touch) {
+            (touch::Event::FingerPressed { id, position }, _) => {
+                state.content_touch = Some(ContentTouch::Pending {
+                    id,
+                    start: position,
+                });
+            }
+            (
+                touch::Event::FingerMoved { position, .. },
+                Some(ContentTouch::Pending { start, .. }),
+            ) => {
+                if start.distance(position) >= DRAG_THRESHOLD {
+                    state.content_touch = Some(ContentTouch::Dragging {
+                        anchor: start,
+                        last: start,
+                    });
+
+                    return self.touch_content(
+                        event, tree, layout, renderer, clipboard, shell,
+                        viewport,
+                    );
+                }
+            }
+            (
+                touch::Event::FingerMoved { position, .. },
+                Some(ContentTouch::Dragging { anchor, last }),
+            ) => {
+                state.content_touch = Some(ContentTouch::Dragging {
+                    anchor,
+                    last: position,
+                });
+
+                let scroll = Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Pixels {
+                        x: position.x - last.x,
+                        y: position.y - last.y,
+                    },
+                });
+
+                self.forward(
+                    tree,
+                    &scroll,
+                    layout,
+                    mouse::Cursor::Available(anchor),
+                    renderer,
+                    clipboard,
+                    shell,
+                    viewport,
+                );
+            }
+            (
+                touch::Event::FingerLifted { position, .. },
+                Some(ContentTouch::Pending { id, start }),
+            ) => {
+                state.content_touch = None;
+
+                let events = [
+                    (
+                        touch::Event::FingerPressed {
+                            id,
+                            position: start,
+                        },
+                        start,
+                    ),
+                    (touch::Event::FingerLifted { id, position }, position),
+                ];
+
+                self.forward_all(
+                    tree,
+                    events.map(|(event, at)| {
+                        (Event::Touch(event), mouse::Cursor::Available(at))
+                    }),
+                    layout,
+                    renderer,
+                    clipboard,
+                    shell,
+                    viewport,
+                );
+
+                self.check_focus(tree, layout, renderer, shell, false);
+            }
+            (
+                touch::Event::FingerLifted { .. }
+                | touch::Event::FingerLost { .. },
+                Some(_),
+            ) => {
+                state.content_touch = None;
+            }
+            _ => return false,
+        }
+
+        shell.capture_event();
+        true
     }
 }
 
@@ -477,6 +646,7 @@ where
             let state = tree.state.downcast_mut::<State>();
             state.tracking = false;
             state.pressed = None;
+            state.content_touch = None;
 
             self.forward(
                 tree, event, layout, cursor, renderer, clipboard, shell,
@@ -554,6 +724,14 @@ where
                 return;
             }
             _ => {}
+        }
+
+        if let Event::Touch(touch) = event
+            && self.touch_content(
+                *touch, tree, layout, renderer, clipboard, shell, viewport,
+            )
+        {
+            return;
         }
 
         // The content never sees the cursor over the keyboard.

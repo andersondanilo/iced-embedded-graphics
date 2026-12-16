@@ -7,12 +7,14 @@ use crate::Renderer;
 use alloc::string::String;
 use alloc::vec::Vec;
 use embedded_graphics::pixelcolor::Rgb888;
+use iced_core::Vector;
 use iced_core::time::Instant;
 use iced_core::touch::{self, Finger};
 use iced_core::widget::operation::focusable;
+use iced_core::widget::{Id, Operation, operation::Scrollable};
 use iced_core::{Element, Event, Point, Rectangle, Size, clipboard, mouse};
 use iced_runtime::{Instance, Program};
-use iced_widget::{Theme, column, text_input};
+use iced_widget::{Theme, button, column, scrollable, space, text_input};
 
 type R = Renderer<Rgb888>;
 
@@ -51,14 +53,20 @@ impl Program for Form {
     }
 
     fn view(&self) -> Element<'_, Message, Theme, R> {
+        // Taller than the screen, so it scrolls.
         keyboard(
-            column![
-                text_input("Name", &self.value)
-                    .id("name")
-                    .on_input(Message::Input)
-                    .on_submit(Message::Submit),
-            ]
-            .padding(40),
+            scrollable(
+                column![
+                    text_input("Name", &self.value)
+                        .id("name")
+                        .on_input(Message::Input)
+                        .on_submit(Message::Submit),
+                    button("Go").on_press(Message::Submit),
+                    space().height(400),
+                ]
+                .padding(40),
+            )
+            .id("form"),
         )
         .shape(self.shape)
         .visible(self.keyboard)
@@ -326,4 +334,116 @@ fn clicks_type_like_taps() {
 
     assert_eq!(h.form().value, "qw");
     assert_eq!(h.form().focus_changes, [true]);
+}
+
+/// Reads how far the form is scrolled.
+fn scrolled(h: &mut Harness) -> f32 {
+    struct Offset(f32);
+
+    impl Operation for Offset {
+        fn scrollable(
+            &mut self,
+            _id: Option<&Id>,
+            _bounds: Rectangle,
+            _content_bounds: Rectangle,
+            translation: Vector,
+            _state: &mut dyn Scrollable,
+        ) {
+            self.0 = translation.y;
+        }
+
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+            operate(self);
+        }
+    }
+
+    let mut offset = Offset(0.0);
+    h.instance.operate(&mut h.renderer, &mut offset);
+    offset.0
+}
+
+#[test]
+fn dragging_the_content_scrolls_and_keeps_the_focus() {
+    let mut h = Harness::new(Shape::Rectangle);
+    let id = Finger(0);
+
+    h.tap_input();
+    assert!(h.form().keyboard);
+
+    for event in [
+        touch::Event::FingerPressed {
+            id,
+            position: Point::new(120.0, 100.0),
+        },
+        // Under the drag threshold: still a possible tap.
+        touch::Event::FingerMoved {
+            id,
+            position: Point::new(120.0, 97.0),
+        },
+        touch::Event::FingerMoved {
+            id,
+            position: Point::new(120.0, 70.0),
+        },
+        touch::Event::FingerMoved {
+            id,
+            position: Point::new(120.0, 40.0),
+        },
+        touch::Event::FingerLifted {
+            id,
+            position: Point::new(120.0, 40.0),
+        },
+    ] {
+        h.instance.queue_event(Event::Touch(event));
+        h.update();
+    }
+
+    assert_eq!(scrolled(&mut h), 60.0);
+    assert!(h.form().keyboard, "the input is still focused");
+    assert_eq!(h.form().focus_changes, [true]);
+
+    // Typing still goes to the input.
+    h.tap_key(Page::Letters, Action::Char('a'));
+    assert_eq!(h.form().value, "a");
+}
+
+#[test]
+fn a_still_finger_on_the_content_is_a_tap() {
+    let mut h = Harness::new(Shape::Rectangle);
+    let id = Finger(0);
+
+    h.tap_input();
+
+    // A small wobble is still a tap, outside the input: it unfocuses.
+    for event in [
+        touch::Event::FingerPressed {
+            id,
+            position: Point::new(120.0, 100.0),
+        },
+        touch::Event::FingerMoved {
+            id,
+            position: Point::new(122.0, 101.0),
+        },
+        touch::Event::FingerLifted {
+            id,
+            position: Point::new(122.0, 101.0),
+        },
+    ] {
+        h.instance.queue_event(Event::Touch(event));
+        h.update();
+    }
+
+    assert_eq!(scrolled(&mut h), 0.0);
+    assert!(!h.form().keyboard);
+}
+
+#[test]
+fn buttons_work_while_the_keyboard_is_shown() {
+    let mut h = Harness::new(Shape::Rectangle);
+
+    h.tap_input();
+    assert!(h.form().keyboard);
+
+    // "Go", right under the input.
+    h.tap(Point::new(55.0, 90.0));
+    assert_eq!(h.form().submitted, 1);
 }

@@ -52,6 +52,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      # Never publish a release whose tests fail.
+      - run: cargo test --features canvas,image
       - run: cargo publish -p iced_embedded_graphics
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}

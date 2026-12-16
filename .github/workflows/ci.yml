@@ -1,0 +1,49 @@
+name: CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Formatting, lints and documentation for the library and the examples.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets --features canvas,image -- -D warnings
+      - run: cargo clippy -p simulator -p round-app --all-targets -- -D warnings
+      - run: cargo doc --no-deps --features canvas,image
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  # Unit, golden image and doc tests on the host.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --features canvas,image
+      - run: cargo test
+      - run: cargo test -p round-app
+
+  # The library on the ESP32-C2/C3 target (no_std, no atomics CAS, no FPU),
+  # with and without features, and the bare-metal smoke binary.
+  riscv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo check --target riscv32imc-unknown-none-elf
+      - run: cargo check --target riscv32imc-unknown-none-elf --features canvas,image
+      - run: cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
+
+  # The standalone ESP32-2424S012 firmware (ADR 0016).
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release
+        working-directory: examples/esp32-2424s012

@@ -44,6 +44,7 @@ pub struct Renderer<C, F = DefaultFonts> {
     hashes: Vec<u64>,
     polygon_hashes: Vec<u64>,
     pieces: Vec<Pieces>,
+    buckets: Buckets,
     _fonts: PhantomData<fn() -> F>,
 }
 
@@ -74,6 +75,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             hashes: Vec::new(),
             polygon_hashes: Vec::new(),
             pieces: Vec::new(),
+            buckets: Buckets::default(),
             _fonts: PhantomData,
         }
     }
@@ -130,9 +132,16 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             return Ok(());
         };
         let background = opaque(background);
+        let mut buckets = Buckets::default();
+        buckets.fill(&self.items, area, rows);
 
-        for strip in strip_areas(area, rows) {
-            let pixels = self.draw_strip(strip, buffer, background);
+        for (index, strip) in strip_areas(area, rows).enumerate() {
+            let pixels = self.draw_strip(
+                strip,
+                buckets.strip(index),
+                buffer,
+                background,
+            );
             target.fill_contiguous(&strip, pixels.iter().copied())?;
         }
 
@@ -233,6 +242,9 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
 
         pieces.iter_mut().for_each(Pieces::finish);
 
+        let mut buckets = core::mem::take(&mut self.buckets);
+        buckets.fill(&self.items, area, rows);
+
         let previous = match self.damage.take() {
             Some(damage) if damage.area == area && damage.rows == rows => {
                 Some(damage)
@@ -258,7 +270,12 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
                 None => strip,
             };
 
-            let pixels = self.draw_strip(window, buffer, background);
+            let pixels = self.draw_strip(
+                window,
+                buckets.strip(index),
+                buffer,
+                background,
+            );
             target.fill_contiguous(&window, pixels.iter().copied())?;
             sent += 1;
         }
@@ -267,6 +284,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             .map(|damage| (damage.hashes, damage.pieces))
             .unwrap_or_default();
 
+        self.buckets = buckets;
         self.hashes = old_hashes;
         self.pieces = old_pieces;
         self.damage = Some(Damage {
@@ -285,11 +303,12 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
         self.damage = None;
     }
 
-    /// Clears `strip` with the background, draws the primitives that touch
-    /// it into `buffer`, and returns its pixels.
+    /// Clears `strip` with the background, draws the primitives listed in
+    /// `items` that touch it into `buffer`, and returns its pixels.
     fn draw_strip<'a>(
         &self,
         strip: Rectangle,
+        items: &[u32],
         buffer: &'a mut [C],
         background: C,
     ) -> &'a [C] {
@@ -297,7 +316,9 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
         let mut surface = Surface::new(&mut buffer[..len], strip);
         surface.clear_all(background);
 
-        for item in &self.items {
+        for &index in items {
+            let item = &self.items[index as usize];
+
             if !is_empty(&intersect(&item.clip, &strip)) {
                 raster::draw(item, &mut surface);
             }
@@ -410,6 +431,71 @@ fn strips<C, D: DrawTarget<Color = C>>(
     assert!(rows > 0, "the strip buffer must hold at least one row");
 
     Some((area, (rows as u32).min(area.size.height)))
+}
+
+/// The items of each strip, in drawing order, so drawing a strip does not
+/// look at every item.
+#[derive(Debug, Default)]
+struct Buckets {
+    /// Where the items of strip `s` start in `items`; one more entry than
+    /// strips.
+    starts: Vec<u32>,
+    items: Vec<u32>,
+}
+
+impl Buckets {
+    /// Sorts `items` into the strips of `rows` rows covering `area`.
+    fn fill<C>(&mut self, items: &[Item<C>], area: Rectangle, rows: u32) {
+        let count = area.size.height.div_ceil(rows) as usize;
+        let top = area.top_left.y;
+        let bottom = top + area.size.height as i32;
+        let span = |item: &Item<C>| {
+            let y0 = item.clip.top_left.y.max(top);
+            let y1 = (item.clip.top_left.y + item.clip.size.height as i32)
+                .min(bottom);
+
+            (y0 < y1).then(|| {
+                (
+                    ((y0 - top) as u32 / rows) as usize,
+                    ((y1 - 1 - top) as u32 / rows) as usize,
+                )
+            })
+        };
+
+        // Count the items of each strip, then turn the counts into starts.
+        self.starts.clear();
+        self.starts.resize(count + 1, 0);
+
+        for (first, last) in items.iter().filter_map(span) {
+            for start in &mut self.starts[first + 1..=last + 1] {
+                *start += 1;
+            }
+        }
+
+        for s in 1..=count {
+            self.starts[s] += self.starts[s - 1];
+        }
+
+        self.items.clear();
+        self.items.resize(self.starts[count] as usize, 0);
+
+        let mut next = self.starts.clone();
+
+        for (index, item) in items.iter().enumerate() {
+            if let Some((first, last)) = span(item) {
+                for slot in &mut next[first..=last] {
+                    self.items[*slot as usize] = index as u32;
+                    *slot += 1;
+                }
+            }
+        }
+    }
+
+    /// The items of strip `index`.
+    fn strip(&self, index: usize) -> &[u32] {
+        &self.items
+            [self.starts[index] as usize..self.starts[index + 1] as usize]
+    }
 }
 
 /// The columns `[x0, x1)` of `strip`.

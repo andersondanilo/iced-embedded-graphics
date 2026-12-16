@@ -370,15 +370,21 @@ row![
 #### Roller
 
 A scroll wheel of options with the selected one in the middle: drag and
-lift, tap an option around the middle, or use the mouse wheel.
+lift (the options settle on the closest one), tap an option around the
+middle, or use the mouse wheel. Options are anything that borrows as a
+slice (an array, a `Vec`...), like iced's pick list; `infinite(true)` wraps
+them around.
 
 ```rust,ignore
 use iced_embedded_graphics::extra_widgets::roller;
 
 row![
-    roller(&MONTHS, Some(&"May"), Message::Month).visible_rows(5),
-    roller(&HOURS, Some(&0), Message::Hour).text_size(20),
-    roller(&MONTHS, None, Message::Month).width(Length::Fill),
+    roller(MONTHS, Some("May"), Message::Month).visible_rows(5),
+    // After 23 comes 0 again.
+    roller(HOURS, Some(0), Message::Hour)
+        .infinite(true)
+        .text_size(20),
+    roller(MONTHS, None::<&str>, Message::Month).width(Length::Fill),
 ]
 ```
 

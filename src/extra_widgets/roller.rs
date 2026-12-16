@@ -1,82 +1,104 @@
 //! A roller: a scroll wheel of options with the selected one in the
 //! middle, like LVGL's roller.
 //!
-//! Drag it up or down with a finger and lift it to select the option in the
-//! middle, tap an option above or below to select it, or use the mouse
-//! wheel. It does not wrap around.
+//! Drag it up or down with a finger and lift it to select the option that
+//! settles in the middle, tap an option above or below to select it, or use
+//! the mouse wheel. With [`infinite`](Roller::infinite), the options wrap
+//! around.
 //!
 //! ```rust,ignore
 //! use iced_embedded_graphics::extra_widgets::roller;
 //!
-//! roller(&MONTHS, self.month, Message::MonthSelected).visible_rows(5)
+//! roller(MONTHS, Some(self.month), Message::MonthSelected).visible_rows(5)
 //! ```
 use crate::pointer::{Pointer, pointer};
 
 use alloc::boxed::Box;
-use alloc::string::{String, ToString};
+use alloc::string::ToString;
+use core::borrow::Borrow;
+use core::marker::PhantomData;
 use iced_core::layout::{Limits, Node};
 use iced_core::text::{self, LineHeight, Paragraph as _, Shaping, Wrapping};
+use iced_core::time::{Duration, Instant};
 use iced_core::widget::tree::{self, Tree};
 use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Font, Layout, Length,
     Pixels, Point, Rectangle, Shell, Size, Widget, alignment, mouse, renderer,
+    window,
 };
 
 /// How far (in logical pixels) a finger moves before a tap becomes a drag.
 const SLOP: f32 = 4.0;
 /// The horizontal padding around the options.
 const PADDING: f32 = 12.0;
+/// How long the options take to settle on the selected one.
+const SETTLE: Duration = Duration::from_millis(150);
 
 /// Creates a [`Roller`] of `options` with `selected` in the middle.
 /// `on_select` is called with the option selected by the user.
-pub fn roller<'a, T, Message, Theme>(
-    options: &'a [T],
-    selected: Option<&T>,
+///
+/// Like iced's pick list, `options` is anything that borrows as a slice: an
+/// array, a `Vec`, a slice...
+pub fn roller<'a, T, L, V, Message, Theme>(
+    options: L,
+    selected: Option<V>,
     on_select: impl Fn(T) -> Message + 'a,
-) -> Roller<'a, T, Message, Theme>
+) -> Roller<'a, T, L, Message, Theme>
 where
     T: ToString + PartialEq + Clone,
+    L: Borrow<[T]> + 'a,
+    V: Borrow<T>,
     Theme: Catalog,
 {
     Roller::new(options, selected, on_select)
 }
 
 /// A scroll wheel of options. See the [module documentation](self).
-pub struct Roller<'a, T, Message, Theme>
+pub struct Roller<'a, T, L, Message, Theme>
 where
     Theme: Catalog,
 {
-    options: &'a [T],
+    options: L,
     selected: Option<usize>,
     on_select: Box<dyn Fn(T) -> Message + 'a>,
     rows: usize,
+    infinite: bool,
     text_size: Option<Pixels>,
     width: Length,
     class: Theme::Class<'a>,
+    _option: PhantomData<T>,
 }
 
-impl<'a, T, Message, Theme> Roller<'a, T, Message, Theme>
+impl<'a, T, L, Message, Theme> Roller<'a, T, L, Message, Theme>
 where
     T: ToString + PartialEq + Clone,
+    L: Borrow<[T]> + 'a,
     Theme: Catalog,
 {
     /// Creates a [`Roller`] of `options` showing three rows, as wide as the
     /// widest option.
-    pub fn new(
-        options: &'a [T],
-        selected: Option<&T>,
+    pub fn new<V: Borrow<T>>(
+        options: L,
+        selected: Option<V>,
         on_select: impl Fn(T) -> Message + 'a,
     ) -> Self {
+        let selected = selected.and_then(|selected| {
+            options
+                .borrow()
+                .iter()
+                .position(|option| option == selected.borrow())
+        });
+
         Self {
             options,
-            selected: selected.and_then(|selected| {
-                options.iter().position(|o| o == selected)
-            }),
+            selected,
             on_select: Box::new(on_select),
             rows: 3,
+            infinite: false,
             text_size: None,
             width: Length::Shrink,
             class: Theme::default(),
+            _option: PhantomData,
         }
     }
 
@@ -84,6 +106,12 @@ where
     /// that the selected option is in the middle.
     pub fn visible_rows(mut self, rows: usize) -> Self {
         self.rows = rows.max(1) | 1;
+        self
+    }
+
+    /// Makes the options wrap around: after the last comes the first.
+    pub fn infinite(mut self, infinite: bool) -> Self {
+        self.infinite = infinite;
         self
     }
 
@@ -114,29 +142,103 @@ where
         self
     }
 
+    fn options(&self) -> &[T] {
+        self.options.borrow()
+    }
+
     fn size<Renderer: text::Renderer>(&self, renderer: &Renderer) -> Pixels {
         self.text_size.unwrap_or_else(|| renderer.default_size())
     }
 
-    /// The scroll position (from the top of the first option) that puts the
-    /// selected option in the middle.
-    fn resting_scroll(&self, row: f32) -> f32 {
-        self.selected.unwrap_or(0) as f32 * row
+    fn wheel(&self, row: f32) -> Wheel {
+        Wheel {
+            row,
+            count: self.options().len(),
+            infinite: self.infinite,
+        }
     }
 
-    fn max_scroll(&self, row: f32) -> f32 {
-        self.options.len().saturating_sub(1) as f32 * row
+    /// The scroll position shown: following the finger, settling on the
+    /// selected option, or resting on it.
+    fn scroll(&self, state: &State, row: f32) -> f32 {
+        let wheel = self.wheel(row);
+        let rest = self.selected.unwrap_or(0) as f32 * row;
+
+        match (state.drag, state.settle) {
+            (Some(drag), _) => drag.scroll,
+            (None, Some(settle)) => {
+                let to = wheel.closest(rest, settle.from);
+
+                settle.from + (to - settle.from) * ease(settle.progress)
+            }
+            (None, None) => rest,
+        }
     }
+}
+
+/// The geometry of the options of a roller.
+#[derive(Debug, Clone, Copy)]
+struct Wheel {
+    row: f32,
+    count: usize,
+    infinite: bool,
+}
+
+impl Wheel {
+    /// The option at `index` rows from the first one, if any.
+    fn option(self, index: i64) -> Option<usize> {
+        if self.count == 0 {
+            None
+        } else if self.infinite {
+            Some(index.rem_euclid(self.count as i64) as usize)
+        } else {
+            usize::try_from(index).ok().filter(|&i| i < self.count)
+        }
+    }
+
+    /// The option closest to the middle at `scroll`.
+    fn nearest(self, scroll: f32) -> usize {
+        let index = libm::roundf(scroll / self.row) as i64;
+
+        self.option(index).unwrap_or(if index < 0 {
+            0
+        } else {
+            self.count.saturating_sub(1)
+        })
+    }
+
+    /// Keeps a dragged scroll position within the options.
+    fn clamp(self, scroll: f32) -> f32 {
+        if self.infinite {
+            scroll
+        } else {
+            scroll.clamp(0.0, self.count.saturating_sub(1) as f32 * self.row)
+        }
+    }
+
+    /// The position of `scroll` (a resting position) closest to `from`:
+    /// options that wrap around can be reached in both directions.
+    fn closest(self, scroll: f32, from: f32) -> f32 {
+        if !self.infinite || self.count == 0 {
+            return scroll;
+        }
+
+        let turn = self.count as f32 * self.row;
+
+        scroll + libm::roundf((from - scroll) / turn) * turn
+    }
+}
+
+/// Eases out: fast at first, slowing down at the end.
+fn ease(progress: f32) -> f32 {
+    let rest = 1.0 - progress.clamp(0.0, 1.0);
+
+    1.0 - rest * rest * rest
 }
 
 /// The height of a row for text of `size`.
 fn row_height(size: Pixels) -> f32 {
     libm::roundf(size.0 * 1.3 + 8.0)
-}
-
-/// The option closest to the middle at `scroll`.
-fn nearest(scroll: f32, row: f32, count: usize) -> usize {
-    (libm::roundf(scroll / row).max(0.0) as usize).min(count.saturating_sub(1))
 }
 
 /// A drag in progress.
@@ -152,16 +254,41 @@ struct Drag {
     moved: bool,
 }
 
+/// The options moving to the selected one.
+#[derive(Debug, Clone, Copy)]
+struct Settle {
+    /// The scroll position it starts from.
+    from: f32,
+    /// The time of its first frame.
+    start: Option<Instant>,
+    /// From 0 to 1.
+    progress: f32,
+}
+
 /// The state of a [`Roller`].
 #[derive(Debug, Clone, Copy, Default)]
 struct State {
     drag: Option<Drag>,
+    settle: Option<Settle>,
 }
 
-impl<T, Message, Theme, Renderer> Widget<Message, Theme, Renderer>
-    for Roller<'_, T, Message, Theme>
+impl State {
+    /// Starts settling from `from` on the selected option.
+    fn settle(&mut self, from: f32, shell: &mut Shell<'_, impl Sized>) {
+        self.settle = Some(Settle {
+            from,
+            start: None,
+            progress: 0.0,
+        });
+        shell.request_redraw();
+    }
+}
+
+impl<'a, T, L, Message, Theme, Renderer> Widget<Message, Theme, Renderer>
+    for Roller<'a, T, L, Message, Theme>
 where
     T: ToString + PartialEq + Clone,
+    L: Borrow<[T]> + 'a,
     Theme: Catalog,
     Renderer: text::Renderer<Font = Font>,
 {
@@ -187,7 +314,7 @@ where
         let height = row_height(size) * self.rows as f32;
 
         let widest = self
-            .options
+            .options()
             .iter()
             .map(|option| {
                 let label = option.to_string();
@@ -227,18 +354,22 @@ where
         shell: &mut Shell<'_, Message>,
         _viewport: &Rectangle,
     ) {
-        if self.options.is_empty() {
+        let count = self.options().len();
+
+        if count == 0 {
             return;
         }
 
         let bounds = layout.bounds();
         let row = row_height(self.size(renderer));
+        let wheel = self.wheel(row);
+        let scroll = self.scroll(tree.state.downcast_ref::<State>(), row);
         let state = tree.state.downcast_mut::<State>();
 
         let selected = match pointer(event, cursor) {
             Some(Pointer::Pressed(point)) if bounds.contains(point) => {
-                let scroll = self.resting_scroll(row);
-
+                // Catch the options where they are, even while settling.
+                state.settle = None;
                 state.drag = Some(Drag {
                     origin: point.y,
                     start: scroll,
@@ -257,8 +388,7 @@ where
                 drag.moved |= dy.abs() > SLOP;
 
                 if drag.moved {
-                    drag.scroll =
-                        (drag.start - dy).clamp(0.0, self.max_scroll(row));
+                    drag.scroll = wheel.clamp(drag.start - dy);
                     shell.request_redraw();
                 }
 
@@ -270,20 +400,45 @@ where
                     return;
                 };
 
-                shell.request_redraw();
                 shell.capture_event();
+                state.settle(drag.scroll, shell);
 
                 if drag.moved {
-                    nearest(drag.scroll, row, self.options.len())
+                    wheel.nearest(drag.scroll)
                 } else if let Some(point) =
                     point.filter(|p| bounds.contains(*p))
                 {
-                    self.tapped(bounds, row, point)
+                    let tapped = libm::floorf((point.y - bounds.y) / row)
+                        as i64
+                        - (self.rows / 2) as i64;
+                    let middle = libm::roundf(drag.scroll / row) as i64;
+
+                    wheel.option(middle + tapped).unwrap_or(if tapped < 0 {
+                        0
+                    } else {
+                        count - 1
+                    })
                 } else {
                     return;
                 }
             }
             _ => match event {
+                Event::Window(window::Event::RedrawRequested(now)) => {
+                    if let Some(settle) = &mut state.settle {
+                        let start = *settle.start.get_or_insert(*now);
+                        let elapsed = now.duration_since(start);
+
+                        if elapsed >= SETTLE {
+                            state.settle = None;
+                        } else {
+                            settle.progress =
+                                elapsed.as_secs_f32() / SETTLE.as_secs_f32();
+                            shell.request_redraw();
+                        }
+                    }
+
+                    return;
+                }
                 Event::Mouse(mouse::Event::WheelScrolled { delta })
                     if cursor.is_over(bounds) =>
                 {
@@ -294,22 +449,24 @@ where
 
                     shell.capture_event();
 
-                    let current = self.selected.unwrap_or(0);
-
-                    if y > 0.0 {
-                        current.saturating_sub(1)
+                    let current = wheel.nearest(scroll) as i64;
+                    let step = if y > 0.0 {
+                        -1
                     } else if y < 0.0 {
-                        (current + 1).min(self.options.len() - 1)
+                        1
                     } else {
                         return;
-                    }
+                    };
+
+                    state.settle(scroll, shell);
+                    wheel.option(current + step).unwrap_or(current as usize)
                 }
                 _ => return,
             },
         };
 
         if Some(selected) != self.selected {
-            shell.publish((self.on_select)(self.options[selected].clone()));
+            shell.publish((self.on_select)(self.options()[selected].clone()));
         }
     }
 
@@ -349,12 +506,9 @@ where
         let style = theme.style(&self.class);
         let size = self.size(renderer);
         let row = row_height(size);
+        let wheel = self.wheel(row);
         let middle = bounds.y + (self.rows / 2) as f32 * row;
-
-        let scroll = match tree.state.downcast_ref::<State>().drag {
-            Some(drag) => drag.scroll,
-            None => self.resting_scroll(row),
-        };
+        let scroll = self.scroll(tree.state.downcast_ref::<State>(), row);
 
         if let Some(background) = style.background {
             renderer.fill_quad(
@@ -386,21 +540,22 @@ where
             return;
         };
 
-        let current = nearest(scroll, row, self.options.len());
+        let current = libm::roundf(scroll / row) as i64;
 
-        // Only the options that may show: the rows around the middle.
+        // Only the rows around the middle can show.
         let first =
-            libm::floorf(scroll / row) as isize - (self.rows / 2) as isize - 1;
-        let last = first + self.rows as isize + 2;
+            libm::floorf(scroll / row) as i64 - (self.rows / 2) as i64 - 1;
 
-        for i in first.max(0)..last.min(self.options.len() as isize) {
-            let i = i as usize;
-            let top = middle + i as f32 * row - scroll;
-            let label: String = self.options[i].to_string();
+        for index in first..first + self.rows as i64 + 3 {
+            let Some(option) = wheel.option(index) else {
+                continue;
+            };
+
+            let top = middle + index as f32 * row - scroll;
 
             renderer.fill_text(
                 text::Text {
-                    content: label,
+                    content: self.options()[option].to_string(),
                     bounds: Size::new(bounds.width, row),
                     size,
                     line_height: LineHeight::default(),
@@ -411,7 +566,7 @@ where
                     wrapping: Wrapping::None,
                 },
                 Point::new(bounds.center_x(), top + row / 2.0),
-                if i == current {
+                if index == current {
                     style.selected_text_color
                 } else {
                     style.text_color
@@ -422,30 +577,16 @@ where
     }
 }
 
-impl<T, Message, Theme> Roller<'_, T, Message, Theme>
-where
-    T: ToString + PartialEq + Clone,
-    Theme: Catalog,
-{
-    /// The option tapped at `point`.
-    fn tapped(&self, bounds: Rectangle, row: f32, point: Point) -> usize {
-        let tapped = libm::floorf((point.y - bounds.y) / row) as isize;
-        let offset = tapped - (self.rows / 2) as isize;
-        let index = self.selected.unwrap_or(0) as isize + offset;
-
-        index.clamp(0, self.options.len() as isize - 1) as usize
-    }
-}
-
-impl<'a, T, Message, Theme, Renderer> From<Roller<'a, T, Message, Theme>>
+impl<'a, T, L, Message, Theme, Renderer> From<Roller<'a, T, L, Message, Theme>>
     for Element<'a, Message, Theme, Renderer>
 where
     T: ToString + PartialEq + Clone + 'a,
+    L: Borrow<[T]> + 'a,
     Message: 'a,
     Theme: Catalog + 'a,
     Renderer: text::Renderer<Font = Font> + 'a,
 {
-    fn from(roller: Roller<'a, T, Message, Theme>) -> Self {
+    fn from(roller: Roller<'a, T, L, Message, Theme>) -> Self {
         Element::new(roller)
     }
 }
@@ -512,44 +653,148 @@ pub fn default(theme: &iced_widget::Theme) -> Style {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::vec;
+    use alloc::vec::Vec;
 
     const ROW: f32 = 28.0;
 
-    fn roller(
-        rows: usize,
-        selected: usize,
-    ) -> Roller<'static, u8, u8, iced_widget::Theme> {
-        Roller::new(&[0, 1, 2, 3, 4, 5, 6], Some(&(selected as u8)), |o| o)
-            .visible_rows(rows)
+    fn wheel(infinite: bool) -> Wheel {
+        Wheel {
+            row: ROW,
+            count: 7,
+            infinite,
+        }
     }
 
     #[test]
     fn scrolls_snap_to_the_nearest_option() {
-        assert_eq!(nearest(0.0, ROW, 7), 0);
-        assert_eq!(nearest(ROW * 1.4, ROW, 7), 1);
-        assert_eq!(nearest(ROW * 1.6, ROW, 7), 2);
-        assert_eq!(nearest(-ROW, ROW, 7), 0);
-        assert_eq!(nearest(ROW * 20.0, ROW, 7), 6);
+        let w = wheel(false);
+
+        assert_eq!(w.nearest(0.0), 0);
+        assert_eq!(w.nearest(ROW * 1.4), 1);
+        assert_eq!(w.nearest(ROW * 1.6), 2);
+        assert_eq!(w.nearest(-ROW), 0);
+        assert_eq!(w.nearest(ROW * 20.0), 6);
+        assert_eq!(w.clamp(-5.0), 0.0);
+        assert_eq!(w.clamp(ROW * 9.0), ROW * 6.0);
     }
 
     #[test]
-    fn taps_select_rows_around_the_middle() {
-        let bounds = Rectangle::new(Point::ORIGIN, Size::new(80.0, ROW * 5.0));
-        let roller = roller(5, 3);
+    fn infinite_wheels_wrap_around() {
+        let w = wheel(true);
 
-        // Rows 0..5 show options 1..=5, the middle one is 3.
-        assert_eq!(roller.tapped(bounds, ROW, Point::new(10.0, 2.0)), 1);
-        assert_eq!(roller.tapped(bounds, ROW, Point::new(10.0, ROW * 2.5)), 3);
-        assert_eq!(roller.tapped(bounds, ROW, Point::new(10.0, ROW * 4.5)), 5);
-
-        // Rows past the ends clamp.
-        let roller = self::roller(5, 0);
-        assert_eq!(roller.tapped(bounds, ROW, Point::new(10.0, 2.0)), 0);
+        assert_eq!(w.nearest(-ROW), 6);
+        assert_eq!(w.nearest(ROW * 8.0), 1);
+        assert_eq!(w.option(-8), Some(6));
+        assert_eq!(w.clamp(-500.0), -500.0);
+        // From just above the first option, the last one is a row up.
+        assert_eq!(w.closest(6.0 * ROW, -10.0), -ROW);
+        assert_eq!(wheel(false).closest(6.0 * ROW, -10.0), 6.0 * ROW);
     }
 
     #[test]
-    fn even_row_counts_round_up() {
-        assert_eq!(roller(4, 0).rows, 5);
-        assert_eq!(roller(0, 0).rows, 1);
+    fn settling_eases_out() {
+        assert_eq!(ease(0.0), 0.0);
+        assert_eq!(ease(1.0), 1.0);
+        assert!(ease(0.5) > 0.8);
+    }
+
+    #[test]
+    fn options_borrow_as_slices() {
+        let owned = Roller::<'_, u8, Vec<u8>, u8, iced_widget::Theme>::new(
+            vec![1, 2, 3],
+            Some(2),
+            |o| o,
+        );
+        assert_eq!(owned.selected, Some(1));
+
+        let array = Roller::<'_, &str, [&str; 2], (), iced_widget::Theme>::new(
+            ["a", "b"],
+            Some(&"b"),
+            |_| (),
+        )
+        .visible_rows(4);
+        assert_eq!(array.selected, Some(1));
+        assert_eq!(array.rows, 5);
+    }
+
+    #[test]
+    fn released_options_settle_then_stop_redrawing() {
+        use embedded_graphics::pixelcolor::Rgb888;
+        use iced_core::touch::{self, Finger};
+        use iced_core::{clipboard, window::RedrawRequest};
+        use iced_runtime::user_interface::{Cache, State as Ui, UserInterface};
+
+        let mut renderer = crate::Renderer::<Rgb888>::new();
+        let element: Element<'_, u8, iced_widget::Theme, _> =
+            Roller::new([0_u8, 1, 2, 3, 4], Some(2), |o| o).into();
+        let mut ui = UserInterface::build(
+            element,
+            Size::new(80.0, 200.0),
+            Cache::default(),
+            &mut renderer,
+        );
+
+        let finger = |event| Event::Touch(event);
+        let at = |y| Point::new(20.0, y);
+        let mut messages = Vec::new();
+        let mut redraw = |ui: &mut UserInterface<'_, u8, _, _>,
+                          renderer: &mut _,
+                          events: &[Event]| {
+            match ui
+                .update(
+                    events,
+                    mouse::Cursor::Unavailable,
+                    renderer,
+                    &mut clipboard::Null,
+                    &mut messages,
+                )
+                .0
+            {
+                Ui::Updated { redraw_request, .. } => redraw_request,
+                Ui::Outdated => RedrawRequest::Wait,
+            }
+        };
+
+        // Drag up by a bit more than a row and lift.
+        let _ = redraw(
+            &mut ui,
+            &mut renderer,
+            &[
+                finger(touch::Event::FingerPressed {
+                    id: Finger(0),
+                    position: at(40.0),
+                }),
+                finger(touch::Event::FingerMoved {
+                    id: Finger(0),
+                    position: at(10.0),
+                }),
+                finger(touch::Event::FingerLifted {
+                    id: Finger(0),
+                    position: at(10.0),
+                }),
+            ],
+        );
+
+        let frame = |ms| {
+            Event::Window(window::Event::RedrawRequested(
+                Instant::ZERO + Duration::from_millis(ms),
+            ))
+        };
+
+        assert_eq!(
+            redraw(&mut ui, &mut renderer, &[frame(0)]),
+            RedrawRequest::NextFrame
+        );
+        assert_eq!(
+            redraw(&mut ui, &mut renderer, &[frame(100)]),
+            RedrawRequest::NextFrame
+        );
+        assert_eq!(
+            redraw(&mut ui, &mut renderer, &[frame(200)]),
+            RedrawRequest::Wait,
+            "settled"
+        );
+        assert_eq!(messages, [3]);
     }
 }

@@ -186,7 +186,7 @@ impl Program for ExtraWidgets {
             Page::Mode => center(
                 column![
                     text("Mode").size(14),
-                    roller(&MODES, Some(&self.mode), Message::ModeSelected)
+                    roller(MODES, Some(self.mode), Message::ModeSelected)
                         .text_size(18)
                         .width(120),
                     if self.applying > 0 {

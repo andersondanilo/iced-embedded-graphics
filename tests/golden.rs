@@ -686,9 +686,12 @@ fn extra_roller() {
     ];
 
     let view = row![
-        roller(&MONTHS, Some(&"May"), |_| Message::Nop).visible_rows(5),
-        roller(&HOURS, Some(&0), |_| Message::Nop).text_size(20),
-        roller(&MONTHS, None, |_| Message::Nop).width(Length::Fill),
+        roller(MONTHS, Some("May"), |_| Message::Nop).visible_rows(5),
+        // After 23 comes 0 again.
+        roller(HOURS, Some(0), |_| Message::Nop)
+            .infinite(true)
+            .text_size(20),
+        roller(MONTHS, None::<&str>, |_| Message::Nop).width(Length::Fill),
     ]
     .spacing(6)
     .padding(4)

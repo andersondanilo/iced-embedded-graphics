@@ -4,6 +4,7 @@
 //! ```sh
 //! cargo run -p simulator --bin round                # the thermostat
 //! cargo run -p simulator --bin round -- --app wifi  # the on-screen keyboard
+//! cargo run -p simulator --bin round -- --app extra-widgets  # arc, gauge...
 //! cargo run -p simulator --bin round -- --scale 1   # real size
 //! ```
 //!
@@ -21,6 +22,7 @@ use iced_embedded_graphics::TouchTracker;
 use iced_embedded_graphics::core::time::Instant;
 use iced_embedded_graphics::core::{Point as IPoint, Size as ISize, clipboard};
 use iced_embedded_graphics::runtime::{Instance, Program};
+use round_app::extra_widgets::ExtraWidgets;
 use round_app::wifi::WifiSetup;
 use round_app::{R, SIZE, Thermostat};
 
@@ -30,7 +32,10 @@ fn main() {
     match arg("--app").as_deref() {
         None | Some("thermostat") => run(Thermostat::default()),
         Some("wifi") => run(WifiSetup::default()),
-        Some(app) => panic!("unknown app {app}: use thermostat or wifi"),
+        Some("extra-widgets") => run(ExtraWidgets::default()),
+        Some(app) => {
+            panic!("unknown app {app}: use thermostat, wifi or extra-widgets")
+        }
     }
 }
 

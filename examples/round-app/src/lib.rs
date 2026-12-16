@@ -4,10 +4,13 @@
 //!
 //! - [`Thermostat`]: a gauge along the rim, buttons and a toggler.
 //! - [`wifi::WifiSetup`]: two text inputs typed with the on-screen keyboard.
+//! - [`extra_widgets::ExtraWidgets`]: a tour of the arc, gauge, LED,
+//!   spinner, roller and chart.
 #![no_std]
 
 extern crate alloc;
 
+pub mod extra_widgets;
 mod thermostat;
 pub mod wifi;
 

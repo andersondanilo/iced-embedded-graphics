@@ -2,10 +2,12 @@
 use crate::color::{DisplayColor, Paint, opaque};
 use crate::convert::{self, intersect, is_empty};
 use crate::damage;
+use crate::gradient::Ramp;
 use crate::primitive::{Item, Primitive, Quad};
 use crate::raster::{self, Surface};
 
 use crate::text::{DefaultFonts, FontProvider};
+use alloc::rc::Rc;
 use alloc::vec::Vec;
 use embedded_graphics::draw_target::DrawTarget;
 use embedded_graphics::geometry::{Point, Size};
@@ -378,10 +380,16 @@ impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
             return;
         }
 
-        let fill = Paint::new(match background.into() {
-            Background::Color(color) => color,
-            Background::Gradient(gradient) => average(&gradient),
-        });
+        let (fill, gradient) = match background.into() {
+            Background::Color(color) => (Paint::new(color), None),
+            Background::Gradient(Gradient::Linear(linear)) => {
+                // In screen pixels, unrounded, so the gradient lines up
+                // with the bounds whatever the transformation.
+                let bounds = quad.bounds * transformation;
+
+                (None, Ramp::new(&linear, bounds).map(Rc::new))
+            }
+        };
 
         let border_width = convert::length(quad.border.width * scale);
         let border = if border_width > 0 {
@@ -390,7 +398,7 @@ impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
             None
         };
 
-        if fill.is_none() && border.is_none() {
+        if fill.is_none() && gradient.is_none() && border.is_none() {
             return;
         }
 
@@ -411,6 +419,7 @@ impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
                 rect,
                 radii,
                 fill,
+                gradient,
                 border,
                 antialias: self.antialiasing,
             }),
@@ -436,36 +445,6 @@ impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
         {
             let _ = handle;
             callback(Err(image::Error::Unsupported));
-        }
-    }
-}
-
-/// Approximates a gradient with the average of its color stops (ADR 0011).
-fn average(gradient: &Gradient) -> Color {
-    match gradient {
-        Gradient::Linear(linear) => {
-            let mut sum = [0.0_f32; 4];
-            let mut count = 0.0;
-
-            for stop in linear.stops.iter().flatten() {
-                let c = stop.color;
-                sum[0] += c.r;
-                sum[1] += c.g;
-                sum[2] += c.b;
-                sum[3] += c.a;
-                count += 1.0;
-            }
-
-            if count == 0.0 {
-                Color::TRANSPARENT
-            } else {
-                Color::from_rgba(
-                    sum[0] / count,
-                    sum[1] / count,
-                    sum[2] / count,
-                    sum[3] / count,
-                )
-            }
         }
     }
 }

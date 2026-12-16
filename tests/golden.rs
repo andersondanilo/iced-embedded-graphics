@@ -14,8 +14,9 @@ use iced_embedded_graphics::core::time::Instant;
 use iced_embedded_graphics::core::touch::{self, Finger};
 use iced_embedded_graphics::core::widget::operation::focusable;
 use iced_embedded_graphics::core::{
-    Color, Element, Event, Font, Length, Point as IPoint, Radians, Rectangle,
-    Size as ISize, alignment, clipboard, font, mouse, window,
+    Background, Border, Color, Degrees, Element, Event, Font, Gradient, Length,
+    Point as IPoint, Radians, Rectangle, Size as ISize, alignment, clipboard,
+    font, gradient, mouse, window,
 };
 use iced_embedded_graphics::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::runtime::user_interface::Cache;
@@ -442,5 +443,72 @@ fn keyboard_round_accents_shifted() {
             240,
             &[ROUND_SECOND_BOTTOM, ROUND_SHIFT],
         ),
+    );
+}
+
+#[test]
+fn gradient_backgrounds() {
+    let sunset = |angle: f32| {
+        Gradient::Linear(
+            gradient::Linear::new(Degrees(angle))
+                .add_stop(0.0, Color::from_rgb8(0x1d, 0x2b, 0x64))
+                .add_stop(0.5, Color::from_rgb8(0xc0, 0x39, 0x2b))
+                .add_stop(1.0, Color::from_rgb8(0xf8, 0xcd, 0xda)),
+        )
+    };
+    let tile = |angle: f32, radius: f32, border: f32| {
+        container(text(format!("{angle}°")).size(12))
+            .padding(4)
+            .width(66)
+            .height(50)
+            .style(move |_| container::Style {
+                background: Some(Background::Gradient(sunset(angle))),
+                border: Border {
+                    radius: radius.into(),
+                    width: border,
+                    color: Color::WHITE,
+                },
+                text_color: Some(Color::WHITE),
+                ..container::Style::default()
+            })
+    };
+    // Fades out over a solid stripe: stops with alpha blend.
+    let fade = container(text("fade").size(12))
+        .padding(4)
+        .width(Length::Fill)
+        .height(30)
+        .style(|_| container::Style {
+            background: Some(Background::Gradient(Gradient::Linear(
+                gradient::Linear::new(Degrees(90.0))
+                    .add_stop(0.0, Color::from_rgba8(0, 0xa0, 0x60, 1.0))
+                    .add_stop(1.0, Color::from_rgba8(0, 0xa0, 0x60, 0.0)),
+            ))),
+            ..container::Style::default()
+        });
+
+    let view = column![
+        row![
+            tile(0.0, 0.0, 0.0),
+            tile(90.0, 8.0, 0.0),
+            tile(135.0, 12.0, 2.0)
+        ]
+        .spacing(6),
+        row![
+            tile(180.0, 25.0, 0.0),
+            tile(45.0, 4.0, 1.0),
+            tile(270.0, 0.0, 0.0)
+        ]
+        .spacing(6),
+        container(fade).style(|_| container::Style {
+            background: Some(Color::from_rgb8(0x40, 0x40, 0x40).into()),
+            ..container::Style::default()
+        }),
+    ]
+    .spacing(6)
+    .padding(6);
+
+    assert_snapshot(
+        "gradient_backgrounds",
+        &render(view.into(), &Theme::Dark, 222, 156),
     );
 }

@@ -18,6 +18,7 @@ mod convert;
 mod damage;
 #[cfg(feature = "canvas")]
 pub mod geometry;
+mod gradient;
 #[cfg(feature = "image")]
 mod image;
 pub mod keyboard;

@@ -1,5 +1,6 @@
 //! The display list.
 use crate::color::Paint;
+use crate::gradient::Ramp;
 
 use alloc::rc::Rc;
 use embedded_graphics::geometry::Point;
@@ -30,12 +31,14 @@ pub(crate) enum Primitive<C> {
 }
 
 /// A (rounded) rectangle with an optional inner border.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) struct Quad<C> {
     pub rect: Rectangle,
     /// Top left, top right, bottom right and bottom left radii.
     pub radii: [u32; 4],
     pub fill: Option<Paint<C>>,
+    /// A gradient background, drawn instead of `fill` (ADR 0021).
+    pub gradient: Option<Rc<Ramp>>,
     pub border: Option<(u32, Paint<C>)>,
     /// Whether rounded corners are anti-aliased.
     pub antialias: bool,

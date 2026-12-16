@@ -82,6 +82,17 @@ fn draw_antialiased<C: DisplayColor>(
                     surface.blend_pixel(x, y, fill.color, alpha(coverage));
                 }
             }
+        } else if let Some(ramp) = &quad.gradient {
+            surface.set_state(clip, 255);
+            ramp.span(surface, y, middle.0, middle.1);
+
+            for x in edges.clone() {
+                let coverage = outer.coverage(x, y);
+
+                if coverage > 0 {
+                    ramp.blend_pixel(surface, x, y, alpha(coverage));
+                }
+            }
         }
 
         if let Some((width, inner, paint)) = &border {
@@ -140,6 +151,13 @@ fn draw_aliased<C: DisplayColor>(
         for y in y0..y1 {
             let (x0, x1) = outer.span(y);
             surface.hspan(y, x0, x1, fill.color);
+        }
+    } else if let Some(ramp) = &quad.gradient {
+        surface.set_state(clip, 255);
+
+        for y in y0..y1 {
+            let (x0, x1) = outer.span(y);
+            ramp.span(surface, y, x0, x1);
         }
     }
 

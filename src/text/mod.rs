@@ -127,6 +127,7 @@ impl<C: DisplayColor, F: FontProvider> text::Renderer for Renderer<C, F> {
                                 rect,
                                 radii: [0; 4],
                                 fill,
+                                gradient: None,
                                 border: None,
                                 antialias: false,
                             }),

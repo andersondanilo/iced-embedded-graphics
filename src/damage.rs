@@ -61,6 +61,7 @@ pub(crate) fn fingerprint<C: DisplayColor>(item: &Item<C>) -> u64 {
             rectangle(&mut h, &quad.rect);
             quad.radii.hash(&mut h);
             paint(&mut h, quad.fill);
+            quad.gradient.hash(&mut h);
             match quad.border {
                 Some((width, border)) => {
                     h.write_u32(width);

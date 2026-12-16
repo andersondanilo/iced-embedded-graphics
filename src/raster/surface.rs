@@ -78,7 +78,7 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
         }
     }
 
-    #[cfg(feature = "image")]
+    /// Sets the opacity of the next spans, keeping the clip.
     pub fn set_alpha(&mut self, alpha: u8) {
         self.alpha = alpha;
     }

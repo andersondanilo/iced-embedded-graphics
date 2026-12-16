@@ -14,5 +14,4 @@ embedded-graphics.workspace = true
 libm.workspace = true
 
 [dev-dependencies]
-iced_embedded_graphics = { path = "../..", features = ["canvas", "std"] }
 embedded-graphics-simulator.workspace = true

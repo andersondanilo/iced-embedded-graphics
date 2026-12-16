@@ -13,7 +13,7 @@ use iced_core::touch::{self, Finger};
 use iced_core::widget::operation::focusable;
 use iced_core::widget::{Id, Operation, operation::Scrollable};
 use iced_core::{Element, Event, Point, Rectangle, Size, clipboard, mouse};
-use iced_runtime::{Instance, Program};
+use iced_runtime::{Instance, Program, Task};
 use iced_widget::{Theme, button, column, scrollable, space, text_input};
 
 type R = Renderer<Rgb888>;
@@ -42,7 +42,7 @@ impl Program for Form {
     type Theme = Theme;
     type Renderer = R;
 
-    fn update(&mut self, message: Message) {
+    fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Input(value) => self.value = value,
             Message::Focus(focused) => {
@@ -51,6 +51,8 @@ impl Program for Form {
             }
             Message::Submit => self.submitted += 1,
         }
+
+        Task::none()
     }
 
     fn view(&self) -> Element<'_, Message, Theme, R> {

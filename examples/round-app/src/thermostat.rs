@@ -6,11 +6,13 @@ use alloc::vec::Vec;
 use core::f32::consts::PI;
 
 use iced_embedded_graphics::core::text::Alignment;
+use iced_embedded_graphics::core::time::{Duration, Instant};
 use iced_embedded_graphics::core::{
     Background, Color, Degrees, Element, Event, Gradient, Length, Point,
     Rectangle, alignment, gradient, mouse, touch,
 };
-use iced_embedded_graphics::runtime::Program;
+use iced_embedded_graphics::runtime::futures::{Subscription, time};
+use iced_embedded_graphics::runtime::{Program, Task};
 use iced_embedded_graphics::widget::canvas::{
     self, Action, Cache, Frame, Geometry, Path, Stroke,
 };
@@ -35,6 +37,8 @@ pub struct Thermostat {
     pub target: f32,
     /// Whether heating is on.
     pub heating: bool,
+    /// The (simulated) room temperature, in °C.
+    pub room: f32,
     gauge: Cache<R>,
 }
 
@@ -43,6 +47,7 @@ impl Default for Thermostat {
         Self {
             target: 21.0,
             heating: true,
+            room: 18.0,
             gauge: Cache::new(),
         }
     }
@@ -59,7 +64,12 @@ pub enum Message {
     Increase,
     /// Heating was toggled.
     HeatingToggled(bool),
+    /// A second went by (from the [`time::every`] subscription).
+    Tick(Instant),
 }
+
+/// The temperature the room cools down to without heating.
+const OUTSIDE: f32 = 16.0;
 
 impl Thermostat {
     fn set_target(&mut self, target: f32) {
@@ -77,7 +87,7 @@ impl Program for Thermostat {
     type Theme = Theme;
     type Renderer = R;
 
-    fn update(&mut self, message: Message) {
+    fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::TargetChanged(target) => self.set_target(target),
             Message::Decrease => self.set_target(self.target - 0.5),
@@ -86,7 +96,21 @@ impl Program for Thermostat {
                 self.heating = heating;
                 self.gauge.clear();
             }
+            Message::Tick(_now) => {
+                // The room warms up towards the target while heating and
+                // cools down otherwise, a tenth of a degree per second.
+                let goal = if self.heating { self.target } else { OUTSIDE };
+                let step = (goal - self.room).clamp(-0.1, 0.1);
+
+                self.room = libm::roundf((self.room + step) * 10.0) / 10.0;
+            }
         }
+
+        Task::none()
+    }
+
+    fn subscription(&self) -> Subscription<Message> {
+        time::every(Duration::from_secs(1)).map(Message::Tick)
     }
 
     fn view(&self) -> Element<'_, Message, Theme, R> {
@@ -96,7 +120,12 @@ impl Program for Thermostat {
 
         let controls = column![
             text!("{:.1}°", self.target).size(32),
-            text(if self.heating { "Heating" } else { "Off" }).size(14),
+            text!(
+                "Room {:.1}° · {}",
+                self.room,
+                if self.heating { "Heating" } else { "Off" }
+            )
+            .size(14),
             row![
                 step("−").on_press(Message::Decrease),
                 step("+").on_press(Message::Increase),

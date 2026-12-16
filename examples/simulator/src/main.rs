@@ -22,7 +22,7 @@ use iced_embedded_graphics::core::{
     alignment, clipboard, mouse, text,
 };
 use iced_embedded_graphics::keyboard::keyboard;
-use iced_embedded_graphics::runtime::{Instance, Program};
+use iced_embedded_graphics::runtime::{Instance, Program, Task};
 use iced_embedded_graphics::widget::canvas::{
     self, Cache, Frame, Path, Stroke,
 };
@@ -61,7 +61,7 @@ impl Program for Thermostat {
     type Theme = Theme;
     type Renderer = R;
 
-    fn update(&mut self, message: Message) {
+    fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::RoomChanged(room) => self.room = room,
             Message::Keyboard(visible) => self.keyboard = visible,
@@ -76,6 +76,8 @@ impl Program for Thermostat {
                 self.gauge.clear();
             }
         }
+
+        Task::none()
     }
 
     fn view(&self) -> Element<'_, Message, Theme, R> {

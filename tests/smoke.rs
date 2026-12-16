@@ -5,7 +5,7 @@ use embedded_graphics::prelude::*;
 use embedded_graphics_simulator::SimulatorDisplay;
 use iced_embedded_graphics::Renderer;
 use iced_embedded_graphics::core::{Element, Size, clipboard};
-use iced_embedded_graphics::runtime::{Instance, Program};
+use iced_embedded_graphics::runtime::{Instance, Program, Task};
 use iced_embedded_graphics::widget::{Theme, button, checkbox, column, text};
 
 struct App {
@@ -23,11 +23,13 @@ impl Program for App {
     type Theme = Theme;
     type Renderer = Renderer<Rgb888>;
 
-    fn update(&mut self, message: Message) {
+    fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Toggled(checked) => self.checked = checked,
             Message::Pressed => {}
         }
+
+        Task::none()
     }
 
     fn view(&self) -> Element<'_, Message, Theme, Renderer<Rgb888>> {

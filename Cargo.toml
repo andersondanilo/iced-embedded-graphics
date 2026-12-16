@@ -69,10 +69,10 @@ default-members = ["."]
 exclude = ["examples/esp32-2424s012"]
 
 [workspace.dependencies]
-iced_core = { package = "iced_nostd_core", version = "0.1.1", default-features = false }
-iced_graphics = { package = "iced_nostd_graphics", version = "0.1.1", default-features = false }
-iced_widget = { package = "iced_nostd_widget", version = "0.1.1", default-features = false }
-iced_runtime = { package = "iced_nostd_runtime", version = "0.1.1", default-features = false }
+iced_core = { package = "iced_nostd_core", version = "0.2", default-features = false }
+iced_graphics = { package = "iced_nostd_graphics", version = "0.2", default-features = false }
+iced_widget = { package = "iced_nostd_widget", version = "0.2", default-features = false }
+iced_runtime = { package = "iced_nostd_runtime", version = "0.2", default-features = false }
 
 embedded-graphics = "0.8"
 embedded-graphics-simulator = { version = "0.8", default-features = false }

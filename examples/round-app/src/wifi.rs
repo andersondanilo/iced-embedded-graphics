@@ -5,14 +5,20 @@
 //! `on_focus_change`). With the keyboard up, the form is in the top of the
 //! circle. The screen is taller than the circle (a list of nearby networks
 //! follows the form): drag it to scroll, which with the keyboard up does
-//! not unfocus the input. Enter on the network hides the keyboard and Enter
-//! on the password connects.
+//! not unfocus the input.
+//!
+//! Enter on the network moves the focus to the password with a widget
+//! operation task, and Enter on the password (or Connect) starts a
+//! simulated connection: a task that completes after 2 seconds.
 use alloc::format;
 use alloc::string::String;
 
+use iced_embedded_graphics::core::time::Duration;
 use iced_embedded_graphics::core::{Element, Length, Padding, alignment};
 use iced_embedded_graphics::keyboard::{Shape, keyboard};
-use iced_embedded_graphics::runtime::Program;
+use iced_embedded_graphics::runtime::futures::time;
+use iced_embedded_graphics::runtime::widget::operation;
+use iced_embedded_graphics::runtime::{Program, Task};
 use iced_embedded_graphics::widget::scrollable::{Direction, Scrollbar};
 use iced_embedded_graphics::widget::{
     Theme, button, column, scrollable, text, text_input,
@@ -31,7 +37,12 @@ pub struct WifiSetup {
     pub keyboard: bool,
     /// The network a connection was requested to, if any.
     pub connecting: Option<String>,
+    /// The network the (simulated) connection succeeded to, if any.
+    pub connected: Option<String>,
 }
+
+/// How long the simulated connection takes.
+pub const CONNECTION_TIME: Duration = Duration::from_secs(2);
 
 /// The messages of the [`WifiSetup`].
 #[derive(Debug, Clone, PartialEq)]
@@ -48,6 +59,8 @@ pub enum Message {
     Connect,
     /// A network of the [`NEARBY`] list was tapped.
     NetworkSelected(&'static str),
+    /// The connection to a network succeeded.
+    Connected(String),
 }
 
 /// The networks listed under the form, as a scan would find them.
@@ -62,45 +75,72 @@ pub const NEARBY: &[&str] = &[
     "Bus Wi-Fi",
 ];
 
+/// The ids of the text inputs, for widget operations.
+const NETWORK: &str = "network";
+const PASSWORD: &str = "password";
+
 impl Program for WifiSetup {
     type Message = Message;
     type Theme = Theme;
     type Renderer = R;
 
-    fn update(&mut self, message: Message) {
+    fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::NetworkChanged(network) => self.network = network,
             Message::PasswordChanged(password) => self.password = password,
             Message::Focus(focused) => self.keyboard = focused,
-            Message::NetworkSubmitted => self.keyboard = false,
+            // The keyboard stays up and moves to the password.
+            Message::NetworkSubmitted => return operation::focus(PASSWORD),
             Message::NetworkSelected(network) => {
                 self.network = String::from(network);
                 self.connecting = None;
+                self.connected = None;
             }
             Message::Connect => {
                 self.keyboard = false;
 
                 if !self.network.is_empty() {
-                    self.connecting = Some(self.network.clone());
+                    let network = self.network.clone();
+
+                    self.connecting = Some(network.clone());
+                    self.connected = None;
+
+                    // A stand-in for a real connection: done after a while.
+                    return Task::perform(
+                        time::sleep(CONNECTION_TIME),
+                        move |_| Message::Connected(network),
+                    );
+                }
+            }
+            Message::Connected(network) => {
+                // Ignore a late answer for a network no longer selected.
+                if self.connecting.as_ref() == Some(&network) {
+                    self.connecting = None;
+                    self.connected = Some(network);
                 }
             }
         }
+
+        Task::none()
     }
 
     fn view(&self) -> Element<'_, Message, Theme, R> {
         let network = text_input("Network", &self.network)
+            .id(NETWORK)
             .on_input(Message::NetworkChanged)
             .on_submit(Message::NetworkSubmitted)
             .width(150);
         let password = text_input("Password", &self.password)
+            .id(PASSWORD)
             .secure(true)
             .on_input(Message::PasswordChanged)
             .on_submit(Message::Connect)
             .width(150);
 
-        let status = match &self.connecting {
-            Some(network) => format!("Connecting to {network}…"),
-            None => String::from("Tap a field to type"),
+        let status = match (&self.connecting, &self.connected) {
+            (Some(network), _) => format!("Connecting to {network}…"),
+            (None, Some(network)) => format!("Connected to {network}"),
+            (None, None) => String::from("Tap a field to type"),
         };
 
         let nearby = column(NEARBY.iter().map(|&name| {

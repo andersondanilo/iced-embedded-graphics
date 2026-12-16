@@ -27,7 +27,7 @@ use iced_embedded_graphics::core::{
     Bytes, Color, Element, Event, Length, Point, Size as ISize, clipboard,
     image, mouse, touch,
 };
-use iced_embedded_graphics::runtime::{Instance, Program};
+use iced_embedded_graphics::runtime::{Instance, Program, Task};
 use iced_embedded_graphics::widget::canvas::{
     self, Frame, Geometry, Path, Stroke,
 };
@@ -66,13 +66,15 @@ impl Program for Thermostat {
     type Theme = Theme;
     type Renderer = R;
 
-    fn update(&mut self, message: Message) {
+    fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::TargetChanged(target) => self.target = target,
             Message::HeatingToggled(heating) => self.heating = heating,
             Message::EcoToggled(eco) => self.eco = eco,
             Message::Reset => self.target = 21.0,
         }
+
+        Task::none()
     }
 
     fn view(&self) -> Element<'_, Message, Theme, R> {

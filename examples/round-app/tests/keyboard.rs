@@ -5,10 +5,10 @@ use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics_simulator::{OutputSettingsBuilder, SimulatorDisplay};
 use iced_embedded_graphics::TouchTracker;
-use iced_embedded_graphics::core::time::Instant;
+use iced_embedded_graphics::core::time::{self, Instant};
 use iced_embedded_graphics::core::{Point as IPoint, Size as ISize, clipboard};
 use iced_embedded_graphics::runtime::Instance;
-use round_app::wifi::WifiSetup;
+use round_app::wifi::{CONNECTION_TIME, WifiSetup};
 use round_app::{R, SIZE};
 
 use std::path::PathBuf;
@@ -170,8 +170,6 @@ const NETWORK_ABOVE_KEYBOARD: (f32, f32) = (120.0, 50.0);
 /// The Connect button, with the keyboard shown and the form scrolled to
 /// the end.
 const CONNECT_SCROLLED: (f32, f32) = (120.0, 43.0);
-/// The password input, with the keyboard hidden.
-const PASSWORD: (f32, f32) = (120.0, 107.0);
 
 #[test]
 fn fill_in_the_form_with_the_keyboard() {
@@ -193,11 +191,10 @@ fn fill_in_the_form_with_the_keyboard() {
     let _ = h.tap(NETWORK_ABOVE_KEYBOARD);
     assert!(h.app().keyboard);
 
-    // Enter hides the keyboard; the password brings it back.
+    // Enter moves the focus to the password (a widget operation task):
+    // the keyboard stays up and types there.
     let _ = h.tap(enter());
-    assert!(!h.app().keyboard);
-    let _ = h.tap(PASSWORD);
-    assert!(h.app().keyboard, "the keyboard is shown again");
+    assert!(h.app().keyboard, "the keyboard stays up");
 
     h.type_text(&[SHIFT, letter('s'), letter('e'), letter('c')]);
     h.type_text(&[
@@ -221,6 +218,17 @@ fn fill_in_the_form_with_the_keyboard() {
     assert!(!h.app().keyboard);
     assert_eq!(h.app().connecting.as_deref(), Some("home"));
     h.save("wifi_connecting");
+
+    // The simulated connection is a task that completes after 2 s of the
+    // frame clock.
+    time::set_now(Instant::from_micros(1_999_999));
+    let _ = h.frame();
+    assert_eq!(h.app().connected, None);
+    time::set_now(Instant::ZERO + CONNECTION_TIME);
+    let _ = h.frame();
+    assert_eq!(h.app().connecting, None);
+    assert_eq!(h.app().connected.as_deref(), Some("home"));
+    h.save("wifi_connected");
 
     // With the keyboard hidden, drag the nearby networks up and pick one.
     // The drag starts on a network button and still scrolls

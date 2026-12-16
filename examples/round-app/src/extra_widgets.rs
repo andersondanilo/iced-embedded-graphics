@@ -8,7 +8,7 @@
 //!
 //! The `<` and `>` buttons in the gap at the bottom of the circle turn the
 //! pages.
-use alloc::vec::Vec;
+use alloc::collections::VecDeque;
 
 use iced_embedded_graphics::core::time::{Duration, Instant};
 use iced_embedded_graphics::core::{
@@ -79,7 +79,7 @@ pub struct ExtraWidgets {
     /// Seconds left until the mode is applied (the spinner turns).
     pub applying: u8,
     /// The level, sampled every second.
-    pub history: Vec<f32>,
+    pub history: VecDeque<f32>,
 }
 
 impl Default for ExtraWidgets {
@@ -89,7 +89,7 @@ impl Default for ExtraWidgets {
             page: Page::default(),
             mode: MODES[2],
             applying: 0,
-            history: Vec::new(),
+            history: VecDeque::new(),
         }
     }
 }
@@ -129,10 +129,10 @@ impl Program for ExtraWidgets {
                 self.applying = self.applying.saturating_sub(1);
 
                 if self.history.len() == HISTORY {
-                    let _ = self.history.remove(0);
+                    let _ = self.history.pop_front();
                 }
 
-                self.history.push(self.level);
+                self.history.push_back(self.level);
             }
         }
 

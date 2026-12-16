@@ -716,11 +716,13 @@ fn extra_chart() {
         chart()
             .series(&temperatures, orange)
             .range(15.0..=25.0)
+            .labels(true)
             .height(70),
         row![
             chart()
                 .series(&humidity, blue)
                 .line_width(1)
+                .points(2)
                 .divisions(2, 0),
             chart()
                 .kind(Kind::Bar)

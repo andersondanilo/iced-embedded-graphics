@@ -392,17 +392,28 @@ row![
 
 #### Chart
 
-Series of values as lines or grouped bars over division lines. Values that
-are not finite leave a gap; the range is fixed or follows the values.
+Series of values as lines (with optional dots) or grouped bars over
+division lines, with optional value labels on the left. Values that are not
+finite leave a gap; the range is fixed or follows the values. A series can
+be a slice, an array, a `Vec` or a `VecDeque`, handy for a sliding window of
+samples.
 
 ```rust,ignore
 use iced_embedded_graphics::extra_widgets::chart;
 use iced_embedded_graphics::extra_widgets::chart::Kind;
 
 column![
-    chart().series(&temperatures, ORANGE).range(15.0..=25.0).height(70),
+    chart()
+        .series(&temperatures, ORANGE)
+        .range(15.0..=25.0)
+        .labels(true)
+        .height(70),
     row![
-        chart().series(&humidity, BLUE).line_width(1).divisions(2, 0),
+        chart()
+            .series(&humidity, BLUE)
+            .line_width(1)
+            .points(2)
+            .divisions(2, 0),
         chart()
             .kind(Kind::Bar)
             .series(&bars, ORANGE)

@@ -1,6 +1,7 @@
 use crate::color::{DisplayColor, blend, mul_u8};
 
 use crate::convert::{intersect, is_empty};
+use crate::raster::polygon::Edge;
 use alloc::vec::Vec;
 
 use core::convert::Infallible;
@@ -23,6 +24,8 @@ pub(crate) struct Surface<'a, C> {
     alpha: u8,
     /// Reusable memory for rasterizers (e.g. coverage accumulation).
     scratch: Vec<i32>,
+    /// Reusable edge lists for the polygon scanner.
+    edges: (Vec<Edge>, Vec<Edge>),
 }
 
 impl<'a, C: DisplayColor> Surface<'a, C> {
@@ -39,6 +42,7 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
             clip: area,
             alpha: 255,
             scratch: Vec::new(),
+            edges: (Vec::new(), Vec::new()),
         }
     }
 
@@ -63,6 +67,17 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
     /// Returns scratch memory taken with [`Self::take_scratch`].
     pub fn put_scratch(&mut self, scratch: Vec<i32>) {
         self.scratch = scratch;
+    }
+
+    /// Takes the edge lists of the polygon scanner; give them back with
+    /// [`Self::put_edges`].
+    pub fn take_edges(&mut self) -> (Vec<Edge>, Vec<Edge>) {
+        core::mem::take(&mut self.edges)
+    }
+
+    /// Returns edge lists taken with [`Self::take_edges`].
+    pub fn put_edges(&mut self, pending: Vec<Edge>, active: Vec<Edge>) {
+        self.edges = (pending, active);
     }
 
     /// Blends `color` over a single pixel with an extra `coverage`

@@ -22,6 +22,8 @@ const HALF: i32 = ONE / 2;
 const SUBROWS: i32 = 4;
 /// Coverage of a fully covered pixel: `SUBROWS` rows of `ONE` units.
 const FULL: i32 = SUBROWS * ONE;
+/// The distance between sample rows when anti-aliasing.
+const STEP: i32 = ONE / SUBROWS;
 
 /// Fills a [`Polygon`] clipped to `clip`.
 pub(crate) fn draw<C: DisplayColor>(
@@ -51,10 +53,11 @@ fn draw_aliased<C: DisplayColor>(
 ) {
     let y0 = clip.top_left.y;
     let y1 = y0 + clip.size.height as i32;
-    let mut crossings = Vec::new();
+    let mut scanner =
+        Scanner::new(polygon, y0 * ONE + HALF, y1 * ONE, ONE, surface);
 
     for y in y0..y1 {
-        spans(polygon, y * ONE + HALF, &mut crossings, |x, next| {
+        scanner.spans(|x, next| {
             // Pixels whose centers lie in `[x, next)`.
             let start = (x - HALF + ONE - 1).div_euclid(ONE);
             let end = (next - HALF + ONE - 1).div_euclid(ONE);
@@ -62,6 +65,8 @@ fn draw_aliased<C: DisplayColor>(
             surface.hspan(y, start, end, polygon.paint.color);
         });
     }
+
+    scanner.finish(surface);
 }
 
 fn draw_antialiased<C: DisplayColor>(
@@ -76,7 +81,8 @@ fn draw_antialiased<C: DisplayColor>(
     let width = clip.size.width as usize;
     let color = polygon.paint.color;
 
-    let mut crossings = Vec::new();
+    let mut scanner =
+        Scanner::new(polygon, y0 * ONE + STEP / 2, y1 * ONE, STEP, surface);
     // `partial[i]`: coverage of the pixels at the ends of spans.
     // `full[i]`: difference array counting fully covered sub-rows.
     let mut accumulator = surface.take_scratch();
@@ -88,10 +94,9 @@ fn draw_antialiased<C: DisplayColor>(
         let mut min = usize::MAX;
         let mut max = 0;
 
-        for subrow in 0..SUBROWS {
-            let sample = y * ONE + (2 * subrow + 1) * ONE / (2 * SUBROWS);
-
-            spans(polygon, sample, &mut crossings, |a, b| {
+        // The sample rows are at `y * ONE + STEP / 2 + subrow * STEP`.
+        for _ in 0..SUBROWS {
+            scanner.spans(|a, b| {
                 let a = a.clamp(left, right) - left;
                 let b = b.clamp(left, right) - left;
 
@@ -156,57 +161,196 @@ fn draw_antialiased<C: DisplayColor>(
     }
 
     surface.put_scratch(accumulator);
+    scanner.finish(surface);
 }
 
-/// Calls `f` with every span `[x0, x1)` (fixed point) inside the polygon on
-/// the horizontal line `sample` (fixed point), according to its fill rule.
-fn spans(
-    polygon: &Polygon<impl Sized>,
+/// An edge of a polygon crossing the sample rows being scanned.
+///
+/// Its crossing with the sample row `top + t` is
+/// `top_x + sign * floor(t * |dx| / dy)`, the same truncated division as a
+/// direct computation, kept as a quotient and a remainder that are stepped
+/// from row to row without dividing.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Edge {
+    top: i32,
+    bottom: i32,
+    top_x: i32,
+    sign: i32,
+    winding: i32,
+    dy: i32,
+    adx: i32,
+    /// `floor(t * adx / dy)` and its remainder, for the current row.
+    quotient: i32,
+    remainder: i32,
+    /// What a step of the sample rows adds to them.
+    quotient_step: i32,
+    remainder_step: i32,
+}
+
+impl Edge {
+    fn x(&self) -> i32 {
+        self.top_x + self.sign * self.quotient
+    }
+
+    /// Positions the edge on the sample row `sample`.
+    fn start(&mut self, sample: i32, step: i32) {
+        let dy = i64::from(self.dy);
+        let t = i64::from(sample - self.top) * i64::from(self.adx);
+        let s = i64::from(step) * i64::from(self.adx);
+
+        self.quotient = (t / dy) as i32;
+        self.remainder = (t % dy) as i32;
+        self.quotient_step = (s / dy) as i32;
+        self.remainder_step = (s % dy) as i32;
+    }
+
+    fn advance(&mut self) {
+        self.quotient += self.quotient_step;
+        self.remainder += self.remainder_step;
+
+        if self.remainder >= self.dy {
+            self.quotient += 1;
+            self.remainder -= self.dy;
+        }
+    }
+}
+
+/// Scans a polygon from top to bottom, one sample row at a time, keeping
+/// only the edges that cross the current row (an active edge list).
+///
+/// Every edge of the polygon is visited once when the scanner is created,
+/// instead of once per sample row.
+struct Scanner {
+    /// Edges that start below the current row, sorted by their top.
+    pending: Vec<Edge>,
+    /// The next edge of `pending` to activate.
+    next: usize,
+    /// Edges crossing the current row, sorted by x.
+    active: Vec<Edge>,
     sample: i32,
-    crossings: &mut Vec<(i32, i32)>,
-    mut f: impl FnMut(i32, i32),
-) {
-    crossings.clear();
+    step: i32,
+    even_odd: bool,
+}
 
-    for_each_edge(polygon, |a, b| {
-        let (top, bottom, winding) = if a.y < b.y {
-            (a, b, 1)
-        } else if a.y > b.y {
-            (b, a, -1)
-        } else {
-            return;
-        };
+impl Scanner {
+    /// Prepares to scan the sample rows `first, first + step, ...` before
+    /// `end` (fixed point). Takes its memory from the surface; give it back
+    /// with [`Scanner::finish`].
+    fn new<C: DisplayColor>(
+        polygon: &Polygon<C>,
+        first: i32,
+        end: i32,
+        step: i32,
+        surface: &mut Surface<'_, C>,
+    ) -> Self {
+        let (mut pending, mut active) = surface.take_edges();
+        pending.clear();
+        active.clear();
 
-        if sample < top.y || sample >= bottom.y {
-            return;
+        for_each_edge(polygon, |a, b| {
+            let (top, bottom, winding) = if a.y < b.y {
+                (a, b, 1)
+            } else if a.y > b.y {
+                (b, a, -1)
+            } else {
+                return;
+            };
+
+            // Rows are sampled when `top <= sample < bottom`.
+            if bottom.y <= first || top.y >= end {
+                return;
+            }
+
+            let dx = bottom.x - top.x;
+
+            pending.push(Edge {
+                top: top.y,
+                bottom: bottom.y,
+                top_x: top.x,
+                sign: dx.signum(),
+                winding,
+                dy: bottom.y - top.y,
+                adx: dx.abs(),
+                quotient: 0,
+                remainder: 0,
+                quotient_step: 0,
+                remainder_step: 0,
+            });
+        });
+
+        pending.sort_unstable_by_key(|edge| edge.top);
+
+        Self {
+            pending,
+            next: 0,
+            active,
+            sample: first,
+            step,
+            even_odd: polygon.even_odd,
+        }
+    }
+
+    /// Calls `f` with every span `[x0, x1)` (fixed point) inside the
+    /// polygon on the current sample row, according to its fill rule, then
+    /// moves to the next row.
+    fn spans(&mut self, mut f: impl FnMut(i32, i32)) {
+        let sample = self.sample;
+
+        self.active.retain(|edge| sample < edge.bottom);
+
+        while let Some(edge) = self.pending.get(self.next) {
+            if edge.top > sample {
+                break;
+            }
+
+            let mut edge = *edge;
+            self.next += 1;
+
+            if sample < edge.bottom {
+                edge.start(sample, self.step);
+                self.active.push(edge);
+            }
         }
 
-        let dy = i64::from(bottom.y - top.y);
-        let t = i64::from(sample - top.y);
-        let x = i64::from(top.x) + t * i64::from(bottom.x - top.x) / dy;
+        // The edges barely move between rows: insertion sort is linear on
+        // an almost sorted list.
+        for i in 1..self.active.len() {
+            let mut j = i;
 
-        crossings.push((x as i32, winding));
-    });
-
-    crossings.sort_unstable_by_key(|(x, _)| *x);
-
-    let mut winding = 0;
-
-    for pair in crossings.windows(2) {
-        let (x, w) = pair[0];
-        let (next, _) = pair[1];
-
-        winding += w;
-
-        let inside = if polygon.even_odd {
-            winding % 2 != 0
-        } else {
-            winding != 0
-        };
-
-        if inside && next > x {
-            f(x, next);
+            while j > 0 && self.active[j - 1].x() > self.active[j].x() {
+                self.active.swap(j - 1, j);
+                j -= 1;
+            }
         }
+
+        let mut winding = 0;
+
+        for pair in self.active.windows(2) {
+            let (x, next) = (pair[0].x(), pair[1].x());
+
+            winding += pair[0].winding;
+
+            let inside = if self.even_odd {
+                winding % 2 != 0
+            } else {
+                winding != 0
+            };
+
+            if inside && next > x {
+                f(x, next);
+            }
+        }
+
+        for edge in &mut self.active {
+            edge.advance();
+        }
+
+        self.sample += self.step;
+    }
+
+    /// Gives the memory of the scanner back to the surface.
+    fn finish<C: DisplayColor>(self, surface: &mut Surface<'_, C>) {
+        surface.put_edges(self.pending, self.active);
     }
 }
 
@@ -361,6 +505,98 @@ mod tests {
 
         for rows in 1..6 {
             assert_eq!(render(&p, rows), full, "{rows} rows per strip");
+        }
+    }
+
+    /// The spans of a sample row computed directly, by dividing for every
+    /// edge: what the scanner must reproduce.
+    fn direct_spans(polygon: &Polygon<Rgb888>, sample: i32) -> Vec<(i32, i32)> {
+        let mut crossings = Vec::new();
+
+        for_each_edge(polygon, |a, b| {
+            let (top, bottom, winding) = if a.y < b.y {
+                (a, b, 1)
+            } else if a.y > b.y {
+                (b, a, -1)
+            } else {
+                return;
+            };
+
+            if sample < top.y || sample >= bottom.y {
+                return;
+            }
+
+            let dy = i64::from(bottom.y - top.y);
+            let t = i64::from(sample - top.y);
+            let x = i64::from(top.x) + t * i64::from(bottom.x - top.x) / dy;
+
+            crossings.push((x as i32, winding));
+        });
+
+        crossings.sort_unstable_by_key(|(x, _)| *x);
+
+        let mut spans = Vec::new();
+        let mut winding = 0;
+
+        for pair in crossings.windows(2) {
+            winding += pair[0].1;
+
+            let inside = if polygon.even_odd {
+                winding % 2 != 0
+            } else {
+                winding != 0
+            };
+
+            if inside && pair[1].0 > pair[0].0 {
+                spans.push((pair[0].0, pair[1].0));
+            }
+        }
+
+        spans
+    }
+
+    #[test]
+    fn the_scanner_matches_direct_division() {
+        // A small xorshift generator: deterministic polygons.
+        let mut state = 0x2545_f491_u32;
+        let mut random = |range: i32| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            (state % range as u32) as i32 - range / 2
+        };
+
+        for case in 0..200 {
+            let count = 3 + (case % 9) as usize;
+            let points: Vec<(i32, i32)> =
+                (0..count).map(|_| (random(4000), random(4000))).collect();
+            let even_odd = case % 2 == 0;
+            let polygon = polygon(&points, &[count as u32], even_odd, true);
+
+            for (first, step) in [(-2002, STEP), (-1992, ONE), (17, 3)] {
+                let mut buffer = [Rgb888::BLACK; 1];
+                let area = Rectangle::new(Point::zero(), Size::new(1, 1));
+                let mut surface = Surface::new(&mut buffer, area);
+                let mut scanner =
+                    Scanner::new(&polygon, first, 2100, step, &mut surface);
+
+                let mut sample = first;
+
+                while sample < 2100 {
+                    let mut spans = Vec::new();
+                    scanner.spans(|a, b| spans.push((a, b)));
+
+                    assert_eq!(
+                        spans,
+                        direct_spans(&polygon, sample),
+                        "case {case}, sample {sample}"
+                    );
+
+                    sample += step;
+                }
+
+                scanner.finish(&mut surface);
+            }
         }
     }
 }

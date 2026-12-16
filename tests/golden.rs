@@ -18,6 +18,7 @@ use iced_embedded_graphics::core::{
     Point as IPoint, Radians, Rectangle, Size as ISize, alignment, clipboard,
     font, gradient, mouse, window,
 };
+use iced_embedded_graphics::extra_widgets::arc::{Mode, arc};
 use iced_embedded_graphics::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::runtime::user_interface::Cache;
 use iced_embedded_graphics::runtime::{Instance, Program, Task, UserInterface};
@@ -26,7 +27,7 @@ use iced_embedded_graphics::widget::canvas::{
 };
 use iced_embedded_graphics::widget::{
     Theme, button, center, checkbox, column, container, pick_list,
-    progress_bar, radio, rich_text, row, scrollable, slider, span, text,
+    progress_bar, radio, rich_text, row, scrollable, slider, span, stack, text,
     text_input, toggler,
 };
 
@@ -513,4 +514,32 @@ fn gradient_backgrounds() {
         "gradient_backgrounds",
         &render(view.into(), &Theme::Dark, 222, 156),
     );
+}
+
+#[test]
+fn extra_arc() {
+    let view = row![
+        stack![
+            arc(0.0..=100.0, 65.0).on_change(|_| Message::Nop).size(100),
+            center(text("65").size(24)),
+        ],
+        column![
+            arc(-50.0..=50.0, 20.0)
+                .mode(Mode::Symmetrical)
+                .thickness(6)
+                .size(60),
+            arc(0.0..=1.0, 0.3).mode(Mode::Reverse).knob(false).size(60),
+        ]
+        .spacing(4),
+        arc(0.0..=1.0, 0.75)
+            .angles(Degrees(270.0), Degrees(360.0))
+            .thickness(14)
+            .knob(false)
+            .size(70),
+    ]
+    .spacing(4)
+    .padding(4)
+    .align_y(alignment::Vertical::Center);
+
+    assert_snapshot("extra_arc", &render(view.into(), &Theme::Dark, 250, 140));
 }

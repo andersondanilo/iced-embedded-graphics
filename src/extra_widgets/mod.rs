@@ -4,6 +4,9 @@
 //! They work with any renderer that implements [`Renderer`], like the
 //! crate's [`Renderer`](crate::Renderer), and do not need the `canvas`
 //! feature.
+pub mod arc;
 mod shape;
 
 pub use shape::{Cap, Path, Renderer};
+
+pub use arc::{Arc, arc};

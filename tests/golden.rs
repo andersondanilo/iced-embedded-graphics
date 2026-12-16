@@ -19,7 +19,7 @@ use iced_embedded_graphics::core::{
     font, gradient, mouse, window,
 };
 use iced_embedded_graphics::extra_widgets::arc::{Mode, arc};
-use iced_embedded_graphics::extra_widgets::{gauge, led, spinner};
+use iced_embedded_graphics::extra_widgets::{gauge, led, roller, spinner};
 use iced_embedded_graphics::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::runtime::user_interface::Cache;
 use iced_embedded_graphics::runtime::{Instance, Program, Task, UserInterface};
@@ -651,5 +651,41 @@ fn extra_spinner() {
             56,
             &[Instant::ZERO, Instant::from_millis(250)],
         ),
+    );
+}
+
+#[test]
+fn extra_roller() {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    const HOURS: [u8; 24] = [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+        20, 21, 22, 23,
+    ];
+
+    let view = row![
+        roller(&MONTHS, Some(&"May"), |_| Message::Nop).visible_rows(5),
+        roller(&HOURS, Some(&0), |_| Message::Nop).text_size(20),
+        roller(&MONTHS, None, |_| Message::Nop).width(Length::Fill),
+    ]
+    .spacing(6)
+    .padding(4)
+    .align_y(alignment::Vertical::Center);
+
+    assert_snapshot(
+        "extra_roller",
+        &render(view.into(), &Theme::Dark, 260, 150),
     );
 }

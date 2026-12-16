@@ -1,5 +1,6 @@
-//! Fills the Wi-Fi setup with touch events through `Instance`, presents it
-//! with damage tracking, and writes the frames to `target/round-app/`.
+//! Fills the Wi-Fi setup with touch events through `Instance` (typing,
+//! scrolling, picking a nearby network), presents it with damage tracking,
+//! and writes the frames to `target/round-app/`.
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics_simulator::{OutputSettingsBuilder, SimulatorDisplay};
@@ -164,13 +165,13 @@ fn enter() -> (f32, f32) {
 }
 
 /// The network input, with the keyboard hidden and shown.
-const NETWORK: (f32, f32) = (120.0, 88.0);
+const NETWORK: (f32, f32) = (120.0, 71.0);
 const NETWORK_ABOVE_KEYBOARD: (f32, f32) = (120.0, 50.0);
 /// The Connect button, with the keyboard shown and the form scrolled to
 /// the end.
-const CONNECT_SCROLLED: (f32, f32) = (120.0, 64.0);
+const CONNECT_SCROLLED: (f32, f32) = (120.0, 43.0);
 /// The password input, with the keyboard hidden.
-const PASSWORD: (f32, f32) = (120.0, 124.0);
+const PASSWORD: (f32, f32) = (120.0, 107.0);
 
 #[test]
 fn fill_in_the_form_with_the_keyboard() {
@@ -214,4 +215,15 @@ fn fill_in_the_form_with_the_keyboard() {
     assert!(!h.app().keyboard);
     assert_eq!(h.app().connecting.as_deref(), Some("casa"));
     h.save("wifi_connecting");
+
+    // With the keyboard hidden the scrollable scrolls by itself: drag the
+    // nearby networks up and pick one.
+    // The drag starts on a network button and still scrolls.
+    h.drag((120.0, 200.0), (120.0, 40.0));
+    h.save("wifi_nearby");
+    assert_eq!(h.app().network, "casa", "a drag is not a tap");
+
+    let _ = h.tap((120.0, 80.0));
+    assert_eq!(h.app().network, "Biblioteca");
+    assert_eq!(h.app().connecting, None);
 }

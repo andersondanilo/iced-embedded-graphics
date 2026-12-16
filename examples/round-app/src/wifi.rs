@@ -3,17 +3,19 @@
 //!
 //! The keyboard is shown while a text input is focused (through
 //! `on_focus_change`). With the keyboard up, the form is in the top of the
-//! circle and scrolls by dragging it, without unfocusing the input. Enter on
-//! the network hides the keyboard and Enter on the password connects.
+//! circle. The screen is taller than the circle (a list of nearby networks
+//! follows the form): drag it to scroll, which with the keyboard up does
+//! not unfocus the input. Enter on the network hides the keyboard and Enter
+//! on the password connects.
 use alloc::format;
 use alloc::string::String;
 
-use iced_embedded_graphics::core::{Element, Length, alignment};
+use iced_embedded_graphics::core::{Element, Length, Padding, alignment};
 use iced_embedded_graphics::keyboard::{Shape, keyboard};
 use iced_embedded_graphics::runtime::Program;
 use iced_embedded_graphics::widget::scrollable::{Direction, Scrollbar};
 use iced_embedded_graphics::widget::{
-    Theme, button, column, container, scrollable, text, text_input,
+    Theme, button, column, scrollable, text, text_input,
 };
 
 use crate::R;
@@ -44,7 +46,21 @@ pub enum Message {
     NetworkSubmitted,
     /// Connect was pressed (or Enter in the password).
     Connect,
+    /// A network of the [`NEARBY`] list was tapped.
+    NetworkSelected(&'static str),
 }
+
+/// The networks listed under the form, as a scan would find them.
+pub const NEARBY: &[&str] = &[
+    "casa",
+    "Escritório",
+    "Café do João",
+    "Biblioteca",
+    "Vizinho 5G",
+    "TP-Link_2.4",
+    "Hotel Lobby",
+    "Ônibus Wi-Fi",
+];
 
 impl Program for WifiSetup {
     type Message = Message;
@@ -57,6 +73,10 @@ impl Program for WifiSetup {
             Message::PasswordChanged(password) => self.password = password,
             Message::Focus(focused) => self.keyboard = focused,
             Message::NetworkSubmitted => self.keyboard = false,
+            Message::NetworkSelected(network) => {
+                self.network = String::from(network);
+                self.connecting = None;
+            }
             Message::Connect => {
                 self.keyboard = false;
 
@@ -83,6 +103,15 @@ impl Program for WifiSetup {
             None => String::from("Tap a field to type"),
         };
 
+        let nearby = column(NEARBY.iter().map(|&name| {
+            button(text(name).size(14))
+                .width(150)
+                .style(button::secondary)
+                .on_press(Message::NetworkSelected(name))
+                .into()
+        }))
+        .spacing(4);
+
         let form = column![
             text("Wi-Fi").size(20),
             network,
@@ -93,25 +122,35 @@ impl Program for WifiSetup {
                     (!self.network.is_empty()).then_some(Message::Connect),
                 ),
             text(status).size(12),
+            text("Nearby networks").size(12),
+            nearby,
         ]
         .spacing(if self.keyboard { 4 } else { 6 })
-        .padding([8, 0])
+        // Room at the ends, where the circle is narrow, so the first and
+        // last items can be scrolled to its middle.
+        .padding(
+            Padding {
+                bottom: 80.0,
+                ..Padding::ZERO
+            }
+            .top(if self.keyboard { 8.0 } else { 24.0 }),
+        )
         .width(Length::Fill)
         .align_x(alignment::Horizontal::Center);
 
-        // With the keyboard up only the top 106 px are left: the form
-        // scrolls by dragging it. The scrollbar would be outside the circle.
-        let content = container(
-            scrollable(form)
-                .direction(Direction::Vertical(Scrollbar::hidden()))
-                .width(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_y(alignment::Vertical::Center);
+        // Taller than the screen: drag it to scroll (with the keyboard up,
+        // without unfocusing the input). The scrollbar would be outside
+        // the circle.
+        let content = scrollable(form)
+            .direction(Direction::Vertical(Scrollbar::hidden()))
+            .width(Length::Fill)
+            .height(Length::Fill);
 
         keyboard(content)
             .shape(Shape::Round)
+            // The list is made of buttons, which would stop a drag that
+            // starts on them from scrolling.
+            .drag_to_scroll(true)
             .visible(self.keyboard)
             .on_focus_change(Message::Focus)
             .into()

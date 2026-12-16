@@ -2,7 +2,7 @@
 use crate::color::{DisplayColor, Paint, opaque};
 use crate::convert::{self, intersect, is_empty};
 use crate::damage;
-use crate::gradient::Ramp;
+use crate::gradient::{Dither, Ramp};
 use crate::primitive::{Item, Primitive, Quad};
 use crate::raster::{self, Surface};
 
@@ -37,6 +37,8 @@ pub struct Renderer<C, F = DefaultFonts> {
     pub(crate) default_font: Font,
     pub(crate) default_size: Pixels,
     pub(crate) antialiasing: bool,
+    /// How gradients are dithered for `C` (measured once).
+    dither: Option<Dither>,
     damage: Option<Damage>,
     hashes: Vec<u64>,
     polygon_hashes: Vec<u64>,
@@ -64,6 +66,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             default_font: Font::DEFAULT,
             default_size: Pixels(16.0),
             antialiasing: true,
+            dither: Dither::of::<C>(),
             damage: None,
             hashes: Vec::new(),
             polygon_hashes: Vec::new(),
@@ -387,7 +390,7 @@ impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
                 // with the bounds whatever the transformation.
                 let bounds = quad.bounds * transformation;
 
-                (None, Ramp::new(&linear, bounds).map(Rc::new))
+                (None, Ramp::new(&linear, bounds, self.dither).map(Rc::new))
             }
         };
 

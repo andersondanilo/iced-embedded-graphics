@@ -113,6 +113,38 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
         *pixel = blend(*pixel, color, self.alpha);
     }
 
+    /// Fills a horizontal span `[x0, x1)` at row `y`, clipped, with
+    /// `colors[x % 4]` at column `x` (a dither pattern).
+    pub fn hspan_pattern(&mut self, y: i32, x0: i32, x1: i32, colors: &[C; 4]) {
+        let clip = self.clip;
+
+        if is_empty(&clip)
+            || y < clip.top_left.y
+            || y >= clip.top_left.y + clip.size.height as i32
+        {
+            return;
+        }
+
+        let x0 = x0.max(clip.top_left.x);
+        let x1 = x1.min(clip.top_left.x + clip.size.width as i32);
+
+        if x0 >= x1 {
+            return;
+        }
+
+        let start = self.index(Point::new(x0, y));
+
+        for (i, x) in (x0..x1).enumerate() {
+            let color = colors[(x & 3) as usize];
+
+            if self.alpha == 255 {
+                self.buffer[start + i] = color;
+            } else {
+                self.put(start + i, color);
+            }
+        }
+    }
+
     /// Fills a horizontal span `[x0, x1)` at row `y`, clipped.
     pub fn hspan(&mut self, y: i32, x0: i32, x1: i32, color: C) {
         let clip = self.clip;

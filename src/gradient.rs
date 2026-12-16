@@ -3,16 +3,97 @@
 //! A gradient is turned into a [`Ramp`] when recorded: the position along the
 //! gradient is an affine function of the pixel coordinates in fixed point,
 //! and the color stops are 8-bit RGBA. Drawing only adds and interpolates
-//! integers.
+//! integers, then [dithers](Dither) the color for the display format.
 use crate::color::{DisplayColor, mul_u8};
 use crate::raster::Surface;
 
 use alloc::vec::Vec;
-use embedded_graphics::pixelcolor::Rgb888;
+use embedded_graphics::pixelcolor::{Rgb888, RgbColor};
 use iced_core::gradient::Linear;
 
 /// One along the gradient, in fixed point.
 const ONE: i64 = 1 << 16;
+
+/// The 4×4 Bayer matrix: thresholds `0..16` that spread evenly in space.
+const BAYER: [[u8; 4]; 4] =
+    [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+
+/// Ordered dithering for a display format, so gradients do not band on
+/// formats with few levels per channel (RGB565 has 32 or 64).
+///
+/// Each 8-bit channel gets an offset from the [`BAYER`] matrix before it is
+/// converted, spread over one level of the display format, so neighbouring
+/// pixels pick the levels just below and above the exact color in the right
+/// proportion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Dither {
+    /// Per channel: the offset for threshold 0 and the size of one level,
+    /// in 1/16 of an 8-bit step.
+    channels: [(i32, i32); 3],
+}
+
+impl Dither {
+    /// Measures the levels of `C` by converting every 8-bit value of each
+    /// channel and back. Returns `None` when there is nothing to dither
+    /// (8 bits per channel).
+    pub(crate) fn of<C: DisplayColor>() -> Option<Self> {
+        let channel = |k: usize| {
+            let round_trip = |v: u8| {
+                let mut rgb = [0; 3];
+                rgb[k] = v;
+                let back: Rgb888 =
+                    C::from(Rgb888::new(rgb[0], rgb[1], rgb[2])).into();
+
+                [back.r(), back.g(), back.b()][k]
+            };
+
+            let mut levels = 1;
+            let mut first_change = None;
+            let mut last = round_trip(0);
+
+            for v in 1..=255 {
+                let value = round_trip(v);
+
+                if value != last {
+                    levels += 1;
+                    let _ = first_change.get_or_insert(i32::from(v));
+                    last = value;
+                }
+            }
+
+            // One level, in 1/16 of an 8-bit step.
+            let step = (255 * 16 + (levels - 1) / 2) / (levels - 1).max(1);
+            // The threshold of the first level change; offsets span
+            // `[threshold - step, threshold)`, so a value `v` within a level
+            // rounds up with probability `v / step`.
+            let threshold = first_change.unwrap_or(255) * 16;
+
+            (threshold - step, step)
+        };
+
+        let channels = [channel(0), channel(1), channel(2)];
+
+        // A step of one 8-bit value: every offset rounds to 0.
+        (!channels.iter().all(|&(_, step)| step <= 16))
+            .then_some(Self { channels })
+    }
+
+    /// Dithers an 8-bit RGB color at pixel `(x, y)`.
+    fn apply(&self, [r, g, b]: [u8; 3], x: i32, y: i32) -> Rgb888 {
+        let threshold = i32::from(BAYER[(y & 3) as usize][(x & 3) as usize]);
+        let channel = |value: u8, (base, step): (i32, i32)| {
+            let offset = base + (2 * threshold + 1) * step / 32;
+
+            ((i32::from(value) * 16 + offset) >> 4).clamp(0, 255) as u8
+        };
+
+        Rgb888::new(
+            channel(r, self.channels[0]),
+            channel(g, self.channels[1]),
+            channel(b, self.channels[2]),
+        )
+    }
+}
 
 /// A linear gradient in screen pixels.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -24,6 +105,7 @@ pub(crate) struct Ramp {
     c: i32,
     /// Offsets (`0..=ONE`) and RGBA colors, sorted by offset.
     stops: Vec<(u32, [u8; 4])>,
+    dither: Option<Dither>,
 }
 
 impl Ramp {
@@ -35,6 +117,7 @@ impl Ramp {
     pub(crate) fn new(
         linear: &Linear,
         bounds: iced_core::Rectangle,
+        dither: Option<Dither>,
     ) -> Option<Self> {
         let stops: Vec<_> = linear
             .stops
@@ -73,6 +156,7 @@ impl Ramp {
             b: libm::roundf(b) as i32,
             c: libm::roundf(c) as i32,
             stops,
+            dither,
         })
     }
 
@@ -134,8 +218,14 @@ impl Ramp {
             let [r, g, b, a] = self.color(self.at(x0, y));
 
             if a > 0 {
+                // The same color along the row: only the dither pattern
+                // changes, every 4 pixels.
+                let colors: [C; 4] = core::array::from_fn(|i| {
+                    self.output([r, g, b], i as i32, y)
+                });
+
                 surface.set_alpha(a);
-                surface.hspan(y, x0, x1, Rgb888::new(r, g, b).into());
+                surface.hspan_pattern(y, x0, x1, &colors);
                 surface.set_alpha(255);
             }
 
@@ -173,7 +263,16 @@ impl Ramp {
         let alpha = mul_u8(a, coverage);
 
         if alpha > 0 {
-            surface.blend_pixel(x, y, Rgb888::new(r, g, b).into(), alpha);
+            surface.blend_pixel(x, y, self.output([r, g, b], x, y), alpha);
+        }
+    }
+
+    /// Converts a color of the ramp at pixel `(x, y)` to the display
+    /// format, dithered.
+    fn output<C: DisplayColor>(&self, rgb: [u8; 3], x: i32, y: i32) -> C {
+        match &self.dither {
+            Some(dither) => dither.apply(rgb, x, y).into(),
+            None => Rgb888::new(rgb[0], rgb[1], rgb[2]).into(),
         }
     }
 }
@@ -193,6 +292,7 @@ mod tests {
         Ramp::new(
             &linear,
             Rectangle::new(Point::ORIGIN, Size::new(100.0, 50.0)),
+            None,
         )
         .unwrap()
     }
@@ -242,16 +342,70 @@ mod tests {
         assert!(
             Ramp::new(
                 &linear,
-                Rectangle::new(Point::ORIGIN, Size::new(10.0, 10.0))
+                Rectangle::new(Point::ORIGIN, Size::new(10.0, 10.0)),
+                None,
             )
             .is_none()
         );
         assert!(
             Ramp::new(
                 &Linear::new(Degrees(0.0)),
-                Rectangle::new(Point::ORIGIN, Size::new(10.0, 10.0))
+                Rectangle::new(Point::ORIGIN, Size::new(10.0, 10.0)),
+                None,
             )
             .is_none()
         );
+    }
+
+    /// The mean of a channel over the 4×4 dither pattern, as displayed.
+    fn mean<C: DisplayColor>(dither: &Dither, value: u8, k: usize) -> f32 {
+        let mut sum = 0.0;
+
+        for y in 0..4 {
+            for x in 0..4 {
+                let mut rgb = [0; 3];
+                rgb[k] = value;
+                let shown: Rgb888 = C::from(dither.apply(rgb, x, y)).into();
+
+                sum += f32::from([shown.r(), shown.g(), shown.b()][k]);
+            }
+        }
+
+        sum / 16.0
+    }
+
+    #[test]
+    fn eight_bit_channels_are_not_dithered() {
+        assert_eq!(Dither::of::<Rgb888>(), None);
+    }
+
+    #[test]
+    fn rgb565_dithering_averages_to_the_exact_color() {
+        use embedded_graphics::pixelcolor::Rgb565;
+
+        let dither = Dither::of::<Rgb565>().unwrap();
+
+        for k in 0..3 {
+            for value in 0..=255 {
+                let mean = mean::<Rgb565>(&dither, value, k);
+
+                assert!(
+                    (mean - f32::from(value)).abs() <= 1.0,
+                    "channel {k}: {value} shows as {mean}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn monochrome_dithering_draws_gray_levels() {
+        use embedded_graphics::pixelcolor::BinaryColor;
+
+        // BinaryColor converts through luma: only the green channel alone
+        // crosses its threshold, but the pattern still averages out.
+        let dither = Dither::of::<BinaryColor>().unwrap();
+        let half = mean::<BinaryColor>(&dither, 128, 1);
+
+        assert!(half > 64.0 && half < 192.0, "{half}");
     }
 }

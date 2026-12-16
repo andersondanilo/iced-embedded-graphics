@@ -24,7 +24,7 @@ with any `embedded-graphics` `DrawTarget`.
 - **Touch input**: `TouchTracker` turns polled touch controller samples
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
-  `arc`, `gauge`, `led`, `spinner`, `roller`, `chart` and an on-screen
+  `arc`, `bar`, `gauge`, `led`, `spinner`, `roller`, `chart` and an on-screen
   `keyboard` that types into `text_input` by touch, on rectangular and round
   screens. See the [widget gallery](#widget-gallery).
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
@@ -287,6 +287,37 @@ row![
 ```
 
 ![arc](tests/snapshots/extra_arc.png)
+
+#### Bar
+
+A value, or a range of values, as the filled part of a horizontal or
+vertical track. Unlike iced's progress bar, the indicator can start
+anywhere: at a second value (`start`, e.g. the low and high of the day) or
+at zero, for values around a center.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::bar;
+
+row![
+    column![
+        bar(0.0..=100.0, 70.0),
+        // From the low to the high of the day.
+        bar(-10.0..=40.0, 24.0).start(12.0),
+        // Around zero, left or right.
+        bar(-50..=50, -20).start(0),
+        bar(-50..=50, 35).start(0).girth(4),
+    ]
+    .spacing(10)
+    .width(Length::Fill),
+    bar(0.0..=1.0, 0.6).vertical().length(80),
+    bar(0.0..=1.0, 0.4).start(0.8).vertical().length(80),
+]
+.spacing(12)
+.padding(8)
+.align_y(alignment::Vertical::Center)
+```
+
+![bar](tests/snapshots/extra_bar.png)
 
 #### Gauge
 

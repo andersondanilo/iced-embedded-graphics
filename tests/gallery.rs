@@ -161,6 +161,36 @@ fn arc() {
     assert_snapshot("extra_arc", &render(arcs(), &Theme::Dark, 250, 140));
 }
 
+fn bars<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: bar
+    use iced_embedded_graphics::extra_widgets::bar;
+
+    row![
+        column![
+            bar(0.0..=100.0, 70.0),
+            // From the low to the high of the day.
+            bar(-10.0..=40.0, 24.0).start(12.0),
+            // Around zero, left or right.
+            bar(-50..=50, -20).start(0),
+            bar(-50..=50, 35).start(0).girth(4),
+        ]
+        .spacing(10)
+        .width(Length::Fill),
+        bar(0.0..=1.0, 0.6).vertical().length(80),
+        bar(0.0..=1.0, 0.4).start(0.8).vertical().length(80),
+    ]
+    .spacing(12)
+    .padding(8)
+    .align_y(alignment::Vertical::Center)
+    // end
+    .into()
+}
+
+#[test]
+fn bar() {
+    assert_snapshot("extra_bar", &render(bars(), &Theme::Dark, 200, 96));
+}
+
 fn gauges<'a>() -> Element<'a, Message, Theme, R> {
     // gallery: gauge
     use iced_embedded_graphics::extra_widgets::gauge;

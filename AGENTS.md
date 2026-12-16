@@ -123,3 +123,4 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0021](docs/adr/0021-linear-gradients-for-quad-backgrounds.md) | Linear gradients for quad backgrounds | Accepted, amended by 0022 |
 | [0022](docs/adr/0022-ordered-dithering-for-gradients.md) | Ordered dithering for gradients | Accepted |
 | [0023](docs/adr/0023-tasks-and-subscriptions-from-iced-nostd.md) | Tasks and subscriptions from iced-nostd | Accepted |
+| [0024](docs/adr/0024-extra-widgets-drawn-with-a-shape-renderer.md) | Extra widgets drawn with a shape renderer | Accepted |

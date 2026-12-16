@@ -82,6 +82,15 @@ Use **Conventional Commits** (ADR 0012): `type(scope): summary`.
 
 Example: `feat(text): wrap paragraphs at word boundaries`
 
+## Releases
+
+Releases are automated with release-please (`.github/workflows/release.yml`):
+every push to `master` updates a release PR with the next version (from the
+Conventional Commits) and `CHANGELOG.md`. Merging it tags the release,
+creates the GitHub release and publishes the crate to crates.io from the
+`Production` environment (secret `CRATES_IO_TOKEN`). Do not bump the version
+in `Cargo.toml` by hand; keep its `# x-release-please-version` marker.
+
 ## Architecture decisions
 
 Decisions are recorded as Nygard-style ADRs in [`docs/adr/`](docs/adr/) (ADR

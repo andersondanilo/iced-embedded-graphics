@@ -1,13 +1,25 @@
 [package]
 name = "iced_embedded_graphics"
 description = "An embedded-graphics renderer for iced-nostd (no_std iced for microcontrollers)"
-version = "0.1.0"
+version = "0.1.0" # x-release-please-version
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
+repository = "https://github.com/andersondanilo/iced-embedded-graphics"
 categories = ["gui", "embedded", "no-std"]
 keywords = ["gui", "embedded-graphics", "iced", "no_std", "embedded"]
 readme = "README.md"
+# What goes to crates.io: the library, its tests and the licenses.
+include = [
+    "/src",
+    "/tests",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE",
+]
+
+[package.metadata.docs.rs]
+features = ["canvas", "image"]
 
 [lints]
 workspace = true

@@ -2,7 +2,8 @@
 //! [LVGL](https://lvgl.io/docs/open/widgets) (ADR 0024).
 //!
 //! - [`arc`](mod@arc), [`gauge`](mod@gauge), [`led`](mod@led),
-//!   [`spinner`](mod@spinner) and [`chart`](mod@chart) draw filled shapes:
+//!   [`spinner`](mod@spinner), [`chart`](mod@chart) and
+//!   [`tile_view`](mod@tile_view) draw filled shapes:
 //!   they work with any renderer that implements [`Renderer`], like the
 //!   crate's [`Renderer`](crate::Renderer), and do not need the `canvas`
 //!   feature.
@@ -22,6 +23,7 @@ pub mod message_box;
 pub mod roller;
 mod shape;
 pub mod spinner;
+pub mod tile_view;
 
 pub use shape::{Cap, Path, Renderer};
 
@@ -35,6 +37,7 @@ pub use led::{Led, led};
 pub use message_box::{MessageBox, message_box};
 pub use roller::{Roller, roller};
 pub use spinner::{Spinner, spinner};
+pub use tile_view::{TileView, tile_view};
 
 /// Converts a value computed in `f64` to the value type of a widget:
 /// exactly for floats, rounded to the nearest for integers (a plain

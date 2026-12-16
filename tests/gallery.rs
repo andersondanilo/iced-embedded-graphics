@@ -71,6 +71,7 @@ enum Message {
     Mode(usize),
     Cancel,
     Delete,
+    Room(usize),
 }
 
 fn iced_widgets<'a>() -> Element<'a, Message, Theme, R> {
@@ -392,6 +393,53 @@ fn rollers<'a>() -> Element<'a, Message, Theme, R> {
 #[test]
 fn roller() {
     assert_snapshot("extra_roller", &render(rollers(), &Theme::Dark, 260, 150));
+}
+
+fn tile_views<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: tile view
+    use iced_embedded_graphics::extra_widgets::tile_view;
+
+    let room = |name, temperature| {
+        center(
+            column![text(name).size(14), text(temperature).size(32)]
+                .align_x(alignment::Horizontal::Center),
+        )
+    };
+
+    tile_view(0, Message::Room)
+        .push(room("Living room", "21.5°"))
+        .push(room("Kitchen", "19.0°"))
+        .push(room("Bedroom", "18.5°"))
+        // end
+        .into()
+}
+
+#[test]
+fn tile_view() {
+    use iced_embedded_graphics::core::touch;
+
+    // Halfway through a swipe from the first page to the second.
+    let id = Finger(0);
+    let at = |x| Point::new(x, 50.0);
+    let swipe = [
+        Event::Touch(touch::Event::FingerPressed {
+            id,
+            position: at(180.0),
+        }),
+        Event::Touch(touch::Event::FingerMoved {
+            id,
+            position: at(130.0),
+        }),
+        Event::Touch(touch::Event::FingerMoved {
+            id,
+            position: at(80.0),
+        }),
+    ];
+
+    assert_snapshot(
+        "extra_tile_view",
+        &common::render_after(tile_views(), &Theme::Dark, 200, 100, &swipe),
+    );
 }
 
 fn charts<'a>() -> Element<'a, Message, Theme, R> {

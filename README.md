@@ -25,7 +25,7 @@ with any `embedded-graphics` `DrawTarget`.
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
   `arc`, `bar`, `button_matrix`, `gauge`, `led`, `message_box`, `spinner`,
-  `roller`, `chart` and an on-screen
+  `roller`, `chart`, `tile_view` and an on-screen
   `keyboard` that types into `text_input` by touch, on rectangular and round
   screens. See the [widget gallery](#widget-gallery).
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
@@ -511,6 +511,33 @@ be a slice, an array, a `Vec` or a `VecDeque`, handy for a sliding window of
 samples.
 
 ```rust,ignore
+use iced_embedded_graphics::extra_widgets::tile_view;
+
+let room = |name, temperature| {
+    center(
+        column![text(name).size(14), text(temperature).size(32)]
+            .align_x(alignment::Horizontal::Center),
+    )
+};
+
+tile_view(0, Message::Room)
+    .push(room("Living room", "21.5°"))
+    .push(room("Kitchen", "19.0°"))
+    .push(room("Bedroom", "18.5°"))
+```
+
+![chart](tests/snapshots/extra_chart.png)
+
+#### Tile view
+
+Pages side by side, swiped with a finger, with dots for the current page.
+The application keeps the current page: swiping past a quarter of the width
+sends the next or previous one, and the pages settle into place. A drag
+only swipes when the page does not use it (an arc, a roller...), and a
+swipe that starts on a button cancels the button. The picture is halfway
+through a swipe.
+
+```rust,ignore
 use iced_embedded_graphics::extra_widgets::chart;
 use iced_embedded_graphics::extra_widgets::chart::Kind;
 
@@ -538,7 +565,7 @@ column![
 .padding(4)
 ```
 
-![chart](tests/snapshots/extra_chart.png)
+![tile view](tests/snapshots/extra_tile_view.png)
 
 #### On-screen keyboard
 

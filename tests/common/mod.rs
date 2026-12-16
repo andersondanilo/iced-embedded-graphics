@@ -12,7 +12,7 @@ use iced_embedded_graphics::Renderer;
 use iced_embedded_graphics::core::renderer::Style;
 use iced_embedded_graphics::core::time::Instant;
 use iced_embedded_graphics::core::{
-    Element, Event, Size as ISize, clipboard, mouse, window,
+    Element, Event, Size as ISize, clipboard, mouse, touch, window,
 };
 use iced_embedded_graphics::runtime::UserInterface;
 use iced_embedded_graphics::runtime::user_interface::Cache;
@@ -43,6 +43,23 @@ pub fn render_at<Message>(
     height: u32,
     frames: &[Instant],
 ) -> SimulatorDisplay<Rgb888> {
+    let events: Vec<Event> = frames
+        .iter()
+        .map(|&now| Event::Window(window::Event::RedrawRequested(now)))
+        .collect();
+
+    render_after(view, theme, width, height, &events)
+}
+
+/// Like [`render`], after sending `events` (touches, redraw requests...).
+/// The cursor follows the last finger.
+pub fn render_after<Message>(
+    view: Element<'_, Message, Theme, R>,
+    theme: &Theme,
+    width: u32,
+    height: u32,
+    events: &[Event],
+) -> SimulatorDisplay<Rgb888> {
     let mut renderer = R::new();
     let mut interface = UserInterface::build(
         view,
@@ -52,13 +69,20 @@ pub fn render_at<Message>(
     );
 
     let mut messages = Vec::new();
-    let events: Vec<Event> = frames
+    let cursor = events
         .iter()
-        .map(|&now| Event::Window(window::Event::RedrawRequested(now)))
-        .collect();
+        .rev()
+        .find_map(|event| match event {
+            Event::Touch(
+                touch::Event::FingerPressed { position, .. }
+                | touch::Event::FingerMoved { position, .. },
+            ) => Some(mouse::Cursor::Available(*position)),
+            _ => None,
+        })
+        .unwrap_or(mouse::Cursor::Unavailable);
     let _ = interface.update(
-        &events,
-        mouse::Cursor::Unavailable,
+        events,
+        cursor,
         &mut renderer,
         &mut clipboard::Null,
         &mut messages,

@@ -11,7 +11,7 @@ test = false
 bench = false
 
 [dependencies]
-iced_embedded_graphics = { path = "../..", features = ["canvas"] }
+iced_embedded_graphics = { path = "../.." }
 round-app = { path = "../round-app" }
 
 esp-hal = { version = "1.3", features = ["esp32c3"] }

@@ -9,7 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
-iced_embedded_graphics = { path = "../..", features = ["canvas"] }
+iced_embedded_graphics = { path = "../.." }
 embedded-graphics.workspace = true
 libm.workspace = true
 

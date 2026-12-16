@@ -2,7 +2,8 @@
 //! ESP32-2424S012), shared by the desktop simulator (`cargo run -p simulator
 //! --bin round`) and the firmware in `examples/esp32-2424s012`.
 //!
-//! - [`Thermostat`]: a gauge along the rim, buttons and a toggler.
+//! - [`Thermostat`]: an [`arc`](iced_embedded_graphics::extra_widgets::arc)
+//!   along the rim, buttons and a toggler.
 //! - [`wifi::WifiSetup`]: two text inputs typed with the on-screen keyboard.
 //! - [`extra_widgets::ExtraWidgets`]: a tour of the arc, gauge, LED,
 //!   spinner, roller and chart.
@@ -14,7 +15,7 @@ pub mod extra_widgets;
 mod thermostat;
 pub mod wifi;
 
-pub use thermostat::{Drag, MAX, MIN, Message, Thermostat, gauge_fraction};
+pub use thermostat::{MAX, MIN, Message, Thermostat};
 
 use embedded_graphics::pixelcolor::Rgb565;
 use iced_embedded_graphics::core::{Font, Pixels};

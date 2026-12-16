@@ -7,7 +7,7 @@ use iced_embedded_graphics::TouchTracker;
 use iced_embedded_graphics::core::time::Instant;
 use iced_embedded_graphics::core::{Point as IPoint, Size as ISize, clipboard};
 use iced_embedded_graphics::runtime::Instance;
-use round_app::{R, SIZE, Thermostat, gauge_fraction};
+use round_app::{R, SIZE, Thermostat};
 
 use std::f32::consts::PI;
 use std::path::PathBuf;
@@ -75,16 +75,6 @@ impl Harness {
             .save_png(dir.join(format!("{name}.png")))
             .unwrap();
     }
-}
-
-#[test]
-fn gauge_angles() {
-    assert_eq!(gauge_fraction(0.75 * PI), 0.0);
-    assert!((gauge_fraction(0.25 * PI) - 1.0).abs() < 1e-5);
-    assert!((gauge_fraction(-0.5 * PI) - 0.5).abs() < 1e-5);
-    // The gap at the bottom snaps to the closest end.
-    assert_eq!(gauge_fraction(0.6 * PI), 0.0);
-    assert_eq!(gauge_fraction(0.4 * PI), 1.0);
 }
 
 #[test]

@@ -9,12 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c583acf993cf4245c4acb0a2cc2ab1f9cc097de73411bb6d3647ff6af2b1013d"
 
 [[package]]
-name = "arrayvec"
-version = "0.7.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
-
-[[package]]
 name = "autocfg"
 version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -660,15 +654,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "euclid"
-version = "0.22.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1a05365e3b1c6d1650318537c7460c6923f1abdd272ad6842baa2b509957a06"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
 name = "float-cmp"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -803,11 +788,9 @@ version = "0.1.0"
 dependencies = [
  "embedded-graphics",
  "iced_nostd_core",
- "iced_nostd_graphics",
  "iced_nostd_runtime",
  "iced_nostd_widget",
  "libm",
- "lyon_path",
  "num-traits",
 ]
 
@@ -840,18 +823,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "iced_nostd_graphics"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df685810a5ac3a662f2dc2c2fae79e5699552c4503c65266cbaed123d39a794b"
-dependencies = [
- "iced_nostd_core",
- "log",
- "lyon_path",
- "num-traits",
-]
-
-[[package]]
 name = "iced_nostd_runtime"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -868,7 +839,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0320f3a1711944e982c7623100183463c24ffdaad6dc953c46c27845cc22aa15"
 dependencies = [
  "iced_nostd_core",
- "iced_nostd_graphics",
  "log",
  "num-traits",
  "rustc-hash",
@@ -984,27 +954,6 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
-name = "lyon_geom"
-version = "1.0.20"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d82dd26aa4dc0b5b70b9115de59824842bcb43cf4a28e1b1e6d0ad148c93f93e"
-dependencies = [
- "arrayvec",
- "euclid",
- "num-traits",
-]
-
-[[package]]
-name = "lyon_path"
-version = "1.0.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5c463f9c428b7fc5ec885dcd39ce4aa61e29111d0e33483f6f98c74e89d8621e"
-dependencies = [
- "lyon_geom",
- "num-traits",
-]
 
 [[package]]
 name = "memchr"

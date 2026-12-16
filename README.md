@@ -21,6 +21,8 @@ with any `embedded-graphics` `DrawTarget`.
   frame, which matters a lot on SPI displays.
 - **Touch input**: `TouchTracker` turns polled touch controller samples
   (CST816, FT6236, XPT2046...) into iced touch events.
+- **On-screen keyboard**: `keyboard(content)` types into `text_input` by
+  touch, on rectangular and round screens, with symbols and accented letters.
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
   `Rgb888` (`Rgb565`, `Rgb888`, `Gray8`, `BinaryColor`...), with alpha
   blending in the strip buffer.
@@ -113,6 +115,38 @@ loop {
 until it is published this repository patches the crates to
 `../iced-nostd` (see `AGENTS.md`).
 
+### On-screen keyboard
+
+Wrap the whole screen with `keyboard` and show it while a text input is
+focused. Taps on its keys reach the focused `text_input` as keyboard events,
+so typing, backspace, Enter (`on_submit`) and the cursor work as usual:
+
+```rust,ignore
+use iced_embedded_graphics::keyboard::{Shape, keyboard};
+
+fn update(&mut self, message: Message) {
+    match message {
+        Message::Keyboard(focused) => self.keyboard = focused,
+        Message::NameChanged(name) => self.name = name,
+    }
+}
+
+fn view(&self) -> Element<'_, Message, Theme, R> {
+    let form = column![text_input("Name", &self.name).on_input(Message::NameChanged)];
+
+    keyboard(form)
+        .shape(Shape::Round) // or Shape::Rectangle (the default)
+        .visible(self.keyboard)
+        .on_focus_change(Message::Keyboard)
+        .into()
+}
+```
+
+When visible, the content is laid out above the keyboard. On a round screen
+each row fits the circle. The pages are letters (tap shift once for a
+capital, twice for caps lock), digits and symbols, and accented letters; the
+hide key unfocuses the input. See ADR 0018.
+
 ### Custom fonts
 
 Pick other bundled sizes, or your own EGF fonts generated with
@@ -148,6 +182,7 @@ type R = Renderer<embedded_graphics::pixelcolor::Rgb565, MyFonts>;
 ```sh
 cargo run -p simulator              # 320×240 SDL desktop demo (needs SDL2)
 cargo run -p simulator --bin round  # round 240×240 thermostat, mouse as touch
+cargo run -p simulator --bin round -- --app wifi  # round on-screen keyboard
 cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 ```
 
@@ -158,9 +193,9 @@ cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
   standalone crate: `cd examples/esp32-2424s012 && cargo run --release`
   (needs `espflash`).
 
-| Round thermostat (`examples/round-app`) |
-|---|
-| ![round thermostat](examples/round-app/screenshot.png) |
+| Round thermostat (`examples/round-app`) | Round keyboard (`--app wifi`) |
+|---|---|
+| ![round thermostat](examples/round-app/screenshot.png) | ![round keyboard](examples/round-app/keyboard.png) |
 
 The bare-metal smoke binary links a full demo (text, icons, canvas, image) at
 about **122 KB `.text` + 174 KB `.rodata`** in release (≈120 KB of that is

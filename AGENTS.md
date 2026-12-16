@@ -38,6 +38,7 @@ cargo clippy -p simulator
 cargo fmt --check
 cargo run -p simulator                       # SDL desktop demo (needs SDL2)
 cargo run -p simulator --bin round           # the round 240x240 UI, mouse as touch
+cargo run -p simulator --bin round -- --app wifi  # the round on-screen keyboard
 cargo test -p round-app                      # drives the round UI with touch events
 (cd examples/esp32-2424s012 && cargo build --release)  # ESP32-2424S012 firmware
 cargo run -p fontgen                         # regenerate src/text/fonts/*.egf

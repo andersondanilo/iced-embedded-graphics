@@ -85,10 +85,17 @@ fn draw_antialiased<C: DisplayColor>(
         Scanner::new(polygon, y0 * ONE + STEP / 2, y1 * ONE, STEP, surface);
     // `partial[i]`: coverage of the pixels at the ends of spans.
     // `full[i]`: difference array counting fully covered sub-rows.
+    // `touched`: a bit per column where `partial` or `full` is not zero.
+    // Between touched columns the coverage is constant, so the row is
+    // drawn without visiting every pixel (the inside of a ring, a long
+    // solid run).
+    let words = (width + 1).div_ceil(32);
     let mut accumulator = surface.take_scratch();
     accumulator.clear();
-    accumulator.resize(2 * (width + 1), 0);
-    let (partial, full) = accumulator.split_at_mut(width + 1);
+    accumulator.resize(2 * (width + 1) + words, 0);
+    let (partial, rest) = accumulator.split_at_mut(width + 1);
+    let (full, touched) = rest.split_at_mut(width + 1);
+    let x0 = clip.top_left.x;
 
     for y in y0..y1 {
         let mut min = usize::MAX;
@@ -106,6 +113,8 @@ fn draw_antialiased<C: DisplayColor>(
 
                 let first = (a >> SHIFT) as usize;
                 let last = ((b - 1) >> SHIFT) as usize;
+                let mut touch =
+                    |i: usize| touched[i / 32] |= (1_u32 << (i % 32)) as i32;
 
                 if first == last {
                     partial[first] += b - a;
@@ -116,9 +125,12 @@ fn draw_antialiased<C: DisplayColor>(
                     if last > first + 1 {
                         full[first + 1] += 1;
                         full[last] -= 1;
+                        touch(first + 1);
                     }
                 }
 
+                touch(first);
+                touch(last);
                 min = min.min(first);
                 max = max.max(last);
             });
@@ -128,36 +140,61 @@ fn draw_antialiased<C: DisplayColor>(
             continue;
         }
 
-        let x0 = clip.top_left.x;
-        let mut run_start = None;
-        let mut covered = 0;
-
-        for i in min..=max {
-            covered += full[i];
-            let coverage = (partial[i] + covered * ONE).min(FULL);
-            partial[i] = 0;
-            full[i] = 0;
-
+        // The start of the run of fully covered pixels being gathered.
+        let mut run_start: Option<usize> = None;
+        // Draws the columns `[from, to)`, which share a coverage.
+        let mut emit = |run_start: &mut Option<usize>,
+                        from: usize,
+                        to: usize,
+                        coverage: i32| {
             if coverage == FULL {
-                let _ = run_start.get_or_insert(i);
-                continue;
+                let _ = run_start.get_or_insert(from);
+                return;
             }
 
             if let Some(start) = run_start.take() {
-                surface.hspan(y, x0 + start as i32, x0 + i as i32, color);
+                surface.hspan(y, x0 + start as i32, x0 + from as i32, color);
             }
 
             if coverage > 0 {
                 let alpha = ((coverage * 255 + FULL / 2) / FULL) as u8;
-                surface.blend_pixel(x0 + i as i32, y, color, alpha);
+
+                for i in from..to {
+                    surface.blend_pixel(x0 + i as i32, y, color, alpha);
+                }
+            }
+        };
+
+        let mut covered = 0;
+        // The next column to draw.
+        let mut next = min;
+
+        let words = touched.iter_mut().enumerate();
+
+        for (word, bits) in words.take(max / 32 + 1).skip(min / 32) {
+            let mut bits = core::mem::take(bits) as u32;
+
+            while bits != 0 {
+                let i = word * 32 + bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+
+                if i > next {
+                    emit(&mut run_start, next, i, (covered * ONE).min(FULL));
+                }
+
+                covered += full[i];
+                let coverage = (partial[i] + covered * ONE).min(FULL);
+                partial[i] = 0;
+                full[i] = 0;
+
+                emit(&mut run_start, i, i + 1, coverage);
+                next = i + 1;
             }
         }
 
         if let Some(start) = run_start {
-            surface.hspan(y, x0 + start as i32, x0 + max as i32 + 1, color);
+            surface.hspan(y, x0 + start as i32, x0 + next as i32, color);
         }
-
-        full[max + 1] = 0;
     }
 
     surface.put_scratch(accumulator);
@@ -490,6 +527,38 @@ mod tests {
         let out = render(&polygon(&rect, &[4], false, true), 6);
 
         assert_eq!(out[1], [0, 128, 255, 255, 128, 0]);
+    }
+
+    #[test]
+    fn runs_between_edges_share_their_coverage() {
+        // From x = 0.5 to 5.5, the lower half of row 1 and all of row 2.
+        let rect = [(8, 24), (88, 24), (88, 48), (8, 48)];
+        let out = render(&polygon(&rect, &[4], false, true), 6);
+
+        assert_eq!(out[0], [0; 6]);
+        assert_eq!(out[1], [64, 128, 128, 128, 128, 64]);
+        assert_eq!(out[2], [128, 255, 255, 255, 255, 128]);
+        assert_eq!(out[3], [0; 6]);
+
+        // A frame: the hole is skipped, and nothing is left in the
+        // accumulator for the next rows.
+        let frame = px(&[
+            (0, 0),
+            (6, 0),
+            (6, 6),
+            (0, 6),
+            (1, 1),
+            (5, 1),
+            (5, 5),
+            (1, 5),
+        ]);
+        let out = render(&polygon(&frame, &[4, 8], true, true), 6);
+
+        assert_eq!(out[0], [255; 6]);
+        for row in &out[1..5] {
+            assert_eq!(row, &[255, 0, 0, 0, 0, 255]);
+        }
+        assert_eq!(out[5], [255; 6]);
     }
 
     #[test]

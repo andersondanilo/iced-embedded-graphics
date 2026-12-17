@@ -4,7 +4,9 @@ Date: 2026-12-15
 
 ## Status
 
-Accepted
+Accepted. Amended by
+[ADR 0029](0029-resumable-qoi-decoding-across-strips.md): QOI decoding
+continues from a strip to the next.
 
 ## Context
 

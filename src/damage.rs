@@ -10,23 +10,52 @@ use embedded_graphics::geometry::Point;
 use embedded_graphics::pixelcolor::{Rgb888, RgbColor};
 use embedded_graphics::primitives::Rectangle;
 
-/// A 64-bit FNV-1a hasher: tiny, no dependencies, good enough to detect
-/// changes between frames.
+/// A small 64-bit hasher, good enough to detect changes between frames.
+///
+/// It mixes up to 8 bytes with one multiplication (a 64-bit multiplication
+/// is expensive on 32-bit targets), so an integer or a point costs one or
+/// two, not one per byte.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Fnv(u64);
+pub(crate) struct Fingerprint(u64);
 
-impl Fnv {
+impl Fingerprint {
     pub fn new() -> Self {
         Self(0xcbf2_9ce4_8422_2325)
     }
+
+    fn word(&mut self, word: u64) {
+        self.0 = mix(self.0, word);
+    }
 }
 
-impl Hasher for Fnv {
+impl Hasher for Fingerprint {
     fn write(&mut self, bytes: &[u8]) {
-        for byte in bytes {
-            self.0 ^= u64::from(*byte);
-            self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
+        let (words, rest) = bytes.as_chunks::<8>();
+
+        for word in words {
+            self.word(u64::from_le_bytes(*word));
         }
+
+        if !rest.is_empty() {
+            // The length goes in the byte that the rest never reaches, so
+            // trailing zeros count.
+            let mut word = [0; 8];
+            word[..rest.len()].copy_from_slice(rest);
+            word[7] = rest.len() as u8;
+            self.word(u64::from_le_bytes(word));
+        }
+    }
+
+    fn write_u8(&mut self, value: u8) {
+        self.word(u64::from(value) | 1 << 56);
+    }
+
+    fn write_u32(&mut self, value: u32) {
+        self.word(u64::from(value) | 4 << 56);
+    }
+
+    fn write_i32(&mut self, value: i32) {
+        self.write_u32(value as u32);
     }
 
     fn finish(&self) -> u64 {
@@ -132,7 +161,7 @@ pub(crate) fn mix(hash: u64, fingerprint: u64) -> u64 {
 
 /// The initial hash of every strip: depends on the background.
 pub(crate) fn seed<C: DisplayColor>(background: C) -> u64 {
-    let mut hasher = Fnv::new();
+    let mut hasher = Fingerprint::new();
     color(&mut hasher, background);
     hasher.finish()
 }
@@ -140,7 +169,7 @@ pub(crate) fn seed<C: DisplayColor>(background: C) -> u64 {
 /// Returns a fingerprint of everything that affects the pixels drawn by an
 /// item.
 pub(crate) fn fingerprint<C: DisplayColor>(item: &Item<C>) -> u64 {
-    let mut h = Fnv::new();
+    let mut h = Fingerprint::new();
 
     rectangle(&mut h, &item.clip);
 
@@ -218,7 +247,7 @@ pub(crate) fn polygon_strips<C: DisplayColor>(
 ) {
     // What every edge piece depends on besides its own vertices.
     let header = {
-        let mut h = Fnv::new();
+        let mut h = Fingerprint::new();
         rectangle(&mut h, &polygon.layer_clip);
         h.write_u8(
             u8::from(polygon.even_odd) | u8::from(polygon.antialias) << 1,
@@ -240,7 +269,7 @@ pub(crate) fn polygon_strips<C: DisplayColor>(
             ),
         );
 
-        let mut h = Fnv::new();
+        let mut h = Fingerprint::new();
         h.write_u8(2);
         rectangle(&mut h, &polygon.layer_clip.intersection(&strip));
         h.write_u8(
@@ -278,7 +307,7 @@ pub(crate) fn polygon_strips<C: DisplayColor>(
                 continue;
             }
 
-            let mut e = Fnv::new();
+            let mut e = Fingerprint::new();
             point(&mut e, a);
             point(&mut e, b);
             let edge = e.finish();
@@ -301,12 +330,12 @@ pub(crate) fn polygon_strips<C: DisplayColor>(
     }
 }
 
-fn color<C: DisplayColor>(h: &mut Fnv, color: C) {
+fn color<C: DisplayColor>(h: &mut Fingerprint, color: C) {
     let rgb: Rgb888 = color.into();
     h.write(&[rgb.r(), rgb.g(), rgb.b()]);
 }
 
-fn paint<C: DisplayColor>(h: &mut Fnv, paint: Option<Paint<C>>) {
+fn paint<C: DisplayColor>(h: &mut Fingerprint, paint: Option<Paint<C>>) {
     match paint {
         Some(paint) => {
             color(h, paint.color);
@@ -316,13 +345,46 @@ fn paint<C: DisplayColor>(h: &mut Fnv, paint: Option<Paint<C>>) {
     }
 }
 
-fn point(h: &mut Fnv, p: Point) {
-    h.write_i32(p.x);
-    h.write_i32(p.y);
+fn point(h: &mut Fingerprint, p: Point) {
+    h.word(u64::from(p.x as u32) | u64::from(p.y as u32) << 32);
 }
 
-fn rectangle(h: &mut Fnv, r: &Rectangle) {
+fn rectangle(h: &mut Fingerprint, r: &Rectangle) {
     point(h, r.top_left);
     h.write_u32(r.size.width);
     h.write_u32(r.size.height);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hash(parts: &[&[u8]]) -> u64 {
+        let mut h = Fingerprint::new();
+
+        for part in parts {
+            h.write(part);
+        }
+
+        h.finish()
+    }
+
+    #[test]
+    fn fingerprints_tell_bytes_apart() {
+        let long = b"the quick brown fox";
+
+        assert_eq!(hash(&[long]), hash(&[long]));
+        assert_ne!(hash(&[long]), hash(&[b"the quick brown fix"]));
+        assert_ne!(hash(&[long]), hash(&[b"the quick brown fo"]));
+        // Trailing zeros and the order count.
+        assert_ne!(hash(&[&[1]]), hash(&[&[1, 0]]));
+        assert_ne!(hash(&[&[0; 8]]), hash(&[&[0; 9]]));
+        assert_ne!(hash(&[&[1], &[2]]), hash(&[&[2], &[1]]));
+
+        let mut a = Fingerprint::new();
+        point(&mut a, Point::new(1, 2));
+        let mut b = Fingerprint::new();
+        point(&mut b, Point::new(2, 1));
+        assert_ne!(a.finish(), b.finish());
+    }
 }

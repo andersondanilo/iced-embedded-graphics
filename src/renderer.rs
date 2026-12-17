@@ -5,7 +5,7 @@ use crate::damage::{self, Piece, Pieces};
 use crate::gradient::{Dither, Ramp};
 use crate::primitive::{Item, Polygon, Primitive, Quad};
 use crate::raster::polygon::{self, ONE};
-use crate::raster::{self, Surface};
+use crate::raster::{self, Scratch, Surface};
 
 use crate::text::{DefaultFonts, FontProvider};
 use alloc::rc::Rc;
@@ -45,6 +45,8 @@ pub struct Renderer<C, F = DefaultFonts> {
     polygon_hashes: Vec<u64>,
     pieces: Vec<Pieces>,
     buckets: Buckets,
+    /// Memory of the rasterizers, kept between frames.
+    scratch: Scratch,
     _fonts: PhantomData<fn() -> F>,
 }
 
@@ -76,6 +78,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             polygon_hashes: Vec::new(),
             pieces: Vec::new(),
             buckets: Buckets::default(),
+            scratch: Scratch::default(),
             _fonts: PhantomData,
         }
     }
@@ -134,6 +137,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
         let background = opaque(background);
         let mut buckets = Buckets::default();
         buckets.fill(&self.items, area, rows);
+        let mut scratch = Scratch::default();
 
         for (index, strip) in strip_areas(area, rows).enumerate() {
             let pixels = self.draw_strip(
@@ -141,6 +145,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
                 buckets.strip(index),
                 buffer,
                 background,
+                &mut scratch,
             );
             target.fill_contiguous(&strip, pixels.iter().copied())?;
         }
@@ -253,6 +258,8 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
         };
 
         let mut sent = 0;
+        let mut scratch = core::mem::take(&mut self.scratch);
+        let mut result = Ok(());
 
         for (index, strip) in strip_areas(area, rows).enumerate() {
             let window = match &previous {
@@ -275,16 +282,27 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
                 buckets.strip(index),
                 buffer,
                 background,
+                &mut scratch,
             );
-            target.fill_contiguous(&window, pixels.iter().copied())?;
+            result = target.fill_contiguous(&window, pixels.iter().copied());
+
+            if result.is_err() {
+                break;
+            }
+
             sent += 1;
         }
+
+        self.scratch = scratch;
+        self.buckets = buckets;
+        // On an error the target is in an unknown state: nothing is
+        // remembered, so the next call sends everything.
+        result?;
 
         let (old_hashes, old_pieces) = previous
             .map(|damage| (damage.hashes, damage.pieces))
             .unwrap_or_default();
 
-        self.buckets = buckets;
         self.hashes = old_hashes;
         self.pieces = old_pieces;
         self.damage = Some(Damage {
@@ -311,9 +329,14 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
         items: &[u32],
         buffer: &'a mut [C],
         background: C,
+        scratch: &mut Scratch,
     ) -> &'a [C] {
         let len = (strip.size.width * strip.size.height) as usize;
-        let mut surface = Surface::new(&mut buffer[..len], strip);
+        let mut surface = Surface::with_scratch(
+            &mut buffer[..len],
+            strip,
+            core::mem::take(scratch),
+        );
         surface.clear_all(background);
 
         for &index in items {
@@ -324,8 +347,14 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             }
         }
 
-        drop(surface);
+        *scratch = surface.into_scratch();
         &buffer[..len]
+    }
+
+    /// The recorded primitives.
+    #[cfg(all(test, feature = "image"))]
+    pub(crate) fn items(&self) -> &[Item<C>] {
+        &self.items
     }
 
     /// Returns the current clip rectangle.
@@ -360,12 +389,22 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
         let scale = transformation.scale_factor();
         let offset = transformation.translation();
         let fixed = ONE as f32;
+        // Without a transformation (the usual case) each coordinate is a
+        // single multiplication: floats are emulated on the main targets.
+        let identity = scale == 1.0 && offset.x == 0.0 && offset.y == 0.0;
         let points: Vec<Point> = points
             .map(|(x, y)| {
-                Point::new(
-                    convert::coord((x * scale + offset.x) * fixed),
-                    convert::coord((y * scale + offset.y) * fixed),
-                )
+                if identity {
+                    Point::new(
+                        convert::coord(x * fixed),
+                        convert::coord(y * fixed),
+                    )
+                } else {
+                    Point::new(
+                        convert::coord((x * scale + offset.x) * fixed),
+                        convert::coord((y * scale + offset.y) * fixed),
+                    )
+                }
             })
             .collect();
 

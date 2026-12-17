@@ -1,4 +1,4 @@
-use crate::color::{DisplayColor, blend, mul_u8};
+use crate::color::{DisplayColor, Source, blend, mul_u8};
 
 use crate::convert::{intersect, is_empty};
 use crate::raster::polygon::Edge;
@@ -22,16 +22,38 @@ pub(crate) struct Surface<'a, C> {
     area: Rectangle,
     clip: Rectangle,
     alpha: u8,
-    /// Reusable memory for rasterizers (e.g. coverage accumulation).
-    scratch: Vec<i32>,
-    /// Reusable edge lists for the polygon scanner.
+    scratch: Scratch,
+}
+
+/// Memory that rasterizers reuse from a primitive to the next and, when a
+/// [`Surface`] is created [with it](Surface::with_scratch), from a strip to
+/// the next.
+#[derive(Debug, Default)]
+pub(crate) struct Scratch {
+    /// Coverage accumulation of the polygon rasterizer.
+    coverage: Vec<i32>,
+    /// The edge lists of the polygon scanner.
     edges: (Vec<Edge>, Vec<Edge>),
+    /// Where the decoding of a QOI image stopped in the previous strip.
+    #[cfg(feature = "image")]
+    pub qoi: Option<crate::image::QoiCursor>,
 }
 
 impl<'a, C: DisplayColor> Surface<'a, C> {
     /// Creates a [`Surface`] covering `area`. `buffer` must hold at least
     /// `area.size.width * area.size.height` pixels.
+    #[cfg(test)]
     pub fn new(buffer: &'a mut [C], area: Rectangle) -> Self {
+        Self::with_scratch(buffer, area, Scratch::default())
+    }
+
+    /// Creates a [`Surface`] like [`Surface::new`] that reuses `scratch`;
+    /// take it back with [`Surface::into_scratch`].
+    pub fn with_scratch(
+        buffer: &'a mut [C],
+        area: Rectangle,
+        scratch: Scratch,
+    ) -> Self {
         debug_assert!(
             buffer.len() >= (area.size.width * area.size.height) as usize
         );
@@ -41,9 +63,19 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
             area,
             clip: area,
             alpha: 255,
-            scratch: Vec::new(),
-            edges: (Vec::new(), Vec::new()),
+            scratch,
         }
+    }
+
+    /// Returns the scratch memory of the surface.
+    pub fn into_scratch(self) -> Scratch {
+        self.scratch
+    }
+
+    /// The scratch memory of the surface.
+    #[cfg(feature = "image")]
+    pub fn scratch_mut(&mut self) -> &mut Scratch {
+        &mut self.scratch
     }
 
     /// Sets the clip rectangle (in screen coordinates) and the opacity of
@@ -53,7 +85,6 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
         self.alpha = alpha;
     }
 
-    /// Sets the opacity of the following draw calls, keeping the clip.
     /// Returns the current clip rectangle (always inside the surface).
     pub fn clip(&self) -> Rectangle {
         self.clip
@@ -61,23 +92,23 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
 
     /// Takes the scratch memory; give it back with [`Self::put_scratch`].
     pub fn take_scratch(&mut self) -> Vec<i32> {
-        core::mem::take(&mut self.scratch)
+        core::mem::take(&mut self.scratch.coverage)
     }
 
     /// Returns scratch memory taken with [`Self::take_scratch`].
     pub fn put_scratch(&mut self, scratch: Vec<i32>) {
-        self.scratch = scratch;
+        self.scratch.coverage = scratch;
     }
 
     /// Takes the edge lists of the polygon scanner; give them back with
     /// [`Self::put_edges`].
     pub fn take_edges(&mut self) -> (Vec<Edge>, Vec<Edge>) {
-        core::mem::take(&mut self.edges)
+        core::mem::take(&mut self.scratch.edges)
     }
 
     /// Returns edge lists taken with [`Self::take_edges`].
     pub fn put_edges(&mut self, pending: Vec<Edge>, active: Vec<Edge>) {
-        self.edges = (pending, active);
+        self.scratch.edges = (pending, active);
     }
 
     /// Blends `color` over a single pixel with an extra `coverage`
@@ -96,6 +127,41 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
     /// Sets the opacity of the next spans, keeping the clip.
     pub fn set_alpha(&mut self, alpha: u8) {
         self.alpha = alpha;
+    }
+
+    /// Returns the current opacity.
+    pub fn alpha(&self) -> u8 {
+        self.alpha
+    }
+
+    /// The pixels of the columns `[x0, x1)` of row `y` that are inside the
+    /// clip, and the column of the first one. `None` if there are none.
+    ///
+    /// For rasterizers that blend a row of pixels themselves; they must
+    /// apply the [opacity](Self::alpha).
+    pub fn span_mut(
+        &mut self,
+        y: i32,
+        x0: i32,
+        x1: i32,
+    ) -> Option<(&mut [C], i32)> {
+        let clip = self.clip;
+
+        if y < clip.top_left.y || y >= clip.top_left.y + clip.size.height as i32
+        {
+            return None;
+        }
+
+        let x0 = x0.max(clip.top_left.x);
+        let x1 = x1.min(clip.top_left.x + clip.size.width as i32);
+
+        if x0 >= x1 {
+            return None;
+        }
+
+        let start = self.index(Point::new(x0, y));
+
+        Some((&mut self.buffer[start..start + (x1 - x0) as usize], x0))
     }
 
     /// Fills the whole surface, ignoring clip and opacity.
@@ -131,61 +197,42 @@ impl<'a, C: DisplayColor> Surface<'a, C> {
     /// Fills a horizontal span `[x0, x1)` at row `y`, clipped, with
     /// `colors[x % 4]` at column `x` (a dither pattern).
     pub fn hspan_pattern(&mut self, y: i32, x0: i32, x1: i32, colors: &[C; 4]) {
-        let clip = self.clip;
+        let alpha = self.alpha;
 
-        if is_empty(&clip)
-            || y < clip.top_left.y
-            || y >= clip.top_left.y + clip.size.height as i32
-        {
+        let Some((pixels, x0)) = self.span_mut(y, x0, x1) else {
             return;
-        }
+        };
 
-        let x0 = x0.max(clip.top_left.x);
-        let x1 = x1.min(clip.top_left.x + clip.size.width as i32);
+        // The pattern, starting at the first column.
+        let pattern: [C; 4] =
+            core::array::from_fn(|i| colors[((x0 + i as i32) & 3) as usize]);
 
-        if x0 >= x1 {
-            return;
-        }
-
-        let start = self.index(Point::new(x0, y));
-
-        for (i, x) in (x0..x1).enumerate() {
-            let color = colors[(x & 3) as usize];
-
-            if self.alpha == 255 {
-                self.buffer[start + i] = color;
-            } else {
-                self.put(start + i, color);
+        if alpha == 255 {
+            for chunk in pixels.chunks_mut(4) {
+                chunk.copy_from_slice(&pattern[..chunk.len()]);
+            }
+        } else {
+            for (i, pixel) in pixels.iter_mut().enumerate() {
+                *pixel = blend(*pixel, pattern[i & 3], alpha);
             }
         }
     }
 
     /// Fills a horizontal span `[x0, x1)` at row `y`, clipped.
     pub fn hspan(&mut self, y: i32, x0: i32, x1: i32, color: C) {
-        let clip = self.clip;
+        let alpha = self.alpha;
 
-        if is_empty(&clip)
-            || y < clip.top_left.y
-            || y >= clip.top_left.y + clip.size.height as i32
-        {
+        let Some((pixels, _)) = self.span_mut(y, x0, x1) else {
             return;
-        }
+        };
 
-        let x0 = x0.max(clip.top_left.x);
-        let x1 = x1.min(clip.top_left.x + clip.size.width as i32);
+        if alpha == 255 {
+            pixels.fill(color);
+        } else if alpha > 0 {
+            let source = Source::new(color);
 
-        if x0 >= x1 {
-            return;
-        }
-
-        let start = self.index(Point::new(x0, y));
-        let end = start + (x1 - x0) as usize;
-
-        if self.alpha == 255 {
-            self.buffer[start..end].fill(color);
-        } else {
-            for i in start..end {
-                self.put(i, color);
+            for pixel in pixels {
+                *pixel = source.over(*pixel, alpha);
             }
         }
     }
@@ -259,6 +306,27 @@ mod tests {
         let w = Rgb888::WHITE;
         let b = Rgb888::BLACK;
         assert_eq!(surface.pixels(), &[b, w, w, b, b, b, b, b]);
+    }
+
+    #[test]
+    fn patterns_follow_the_columns() {
+        let [a, b, c, d] = [1, 2, 3, 4].map(|v| Rgb888::new(v, v, v));
+        let k = Rgb888::BLACK;
+        let area = Rectangle::new(Point::new(2, 0), Size::new(8, 1));
+
+        // Columns 3..9: the pattern starts at column 3 whatever the clip.
+        let mut buffer = [k; 8];
+        let mut surface = Surface::new(&mut buffer, area);
+        surface.hspan_pattern(0, 3, 9, &[a, b, c, d]);
+        assert_eq!(surface.pixels(), &[k, d, a, b, c, d, a, k]);
+
+        let mut buffer = [k; 8];
+        let mut surface = Surface::new(&mut buffer, area);
+        surface
+            .set_state(&Rectangle::new(Point::new(5, 0), Size::new(2, 1)), 128);
+        surface.hspan_pattern(0, 0, 20, &[Rgb888::WHITE; 4]);
+        let g = Rgb888::new(128, 128, 128);
+        assert_eq!(surface.pixels(), &[k, k, k, g, g, k, k, k]);
     }
 
     #[test]

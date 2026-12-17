@@ -281,9 +281,11 @@ where
             let length = if major { MAJOR } else { MINOR };
             let path = if major { &mut ticks } else { &mut minor_ticks };
 
+            let direction = shape::direction(angle);
+
             path.push_line(
-                shape::at(center, rim - length, angle),
-                shape::at(center, rim, angle),
+                shape::along(center, rim - length, direction),
+                shape::along(center, rim, direction),
                 if major { 2.0 } else { 1.0 },
             );
         }
@@ -328,9 +330,10 @@ where
 
         if self.needle {
             let angle = self.angle(self.value);
-            let tip = shape::at(center, rim - MAJOR - 2.0, angle);
-            let tail = shape::at(center, -(rim * 0.12).max(4.0), angle);
-            let across = Vector::new(-libm::sinf(angle), libm::cosf(angle));
+            let (cos, sin) = shape::direction(angle);
+            let tip = shape::along(center, rim - MAJOR - 2.0, (cos, sin));
+            let tail = shape::along(center, -(rim * 0.12).max(4.0), (cos, sin));
+            let across = Vector::new(-sin, cos);
             let side = |point: Point, half: f32| {
                 (point + across * half, point - across * half)
             };

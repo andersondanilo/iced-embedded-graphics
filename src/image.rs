@@ -88,10 +88,7 @@ pub(crate) fn measure(handle: &Handle) -> Result<Size<u32>, image::Error> {
             check(pixels.len(), format.row_bytes(*width), *height)?;
             Size::new(*width, *height)
         }
-        Handle::Bytes(_, bytes) => match Encoded::parse(bytes)? {
-            Encoded::Bmp(bmp) => size(&bmp),
-            Encoded::Qoi(qoi) => size(&qoi),
-        },
+        Handle::Bytes(_, bytes) => Encoded::parse(bytes)?.size(),
     };
 
     if size.width == 0 || size.height == 0 {
@@ -144,6 +141,13 @@ enum Encoded<'a> {
 }
 
 impl<'a> Encoded<'a> {
+    fn size(&self) -> Size<u32> {
+        match self {
+            Encoded::Bmp(bmp) => size(bmp),
+            Encoded::Qoi(qoi) => size(qoi),
+        }
+    }
+
     fn parse(bytes: &'a [u8]) -> Result<Self, image::Error> {
         let invalid = || image::Error::Invalid(alloc::rc::Rc::new(Unsupported));
 
@@ -163,83 +167,262 @@ impl<'a> Encoded<'a> {
 
 /// Draws an [`Image`] scaled to its rectangle with nearest neighbour
 /// sampling, clipped to `clip`.
+///
+/// Only the source rows and columns that map into the visible part of the
+/// surface are read.
 pub(crate) fn draw<C: DisplayColor>(
     image: &Image,
     clip: &Rectangle,
     surface: &mut Surface<'_, C>,
 ) {
-    let Ok(size) = measure(&image.handle) else {
-        return;
+    // Bytes are parsed once, for the size and for the pixels.
+    let (size, encoded) = match &image.handle {
+        Handle::Bytes(_, bytes) => match Encoded::parse(bytes) {
+            Ok(encoded) => (encoded.size(), Some(encoded)),
+            Err(_) => return,
+        },
+        handle => match measure(handle) {
+            Ok(size) => (size, None),
+            Err(_) => return,
+        },
     };
 
-    let mapping = Mapping::new(size, image.rect, clip);
-    let Some((first_row, last_row)) = mapping.source_rows() else {
+    if size.width == 0 || size.height == 0 {
         return;
-    };
+    }
 
     surface.set_state(clip, image.opacity);
 
-    let mut put = |sx: u32, sy: u32, color: Rgb888, alpha: u8| {
-        mapping.fill(surface, sx, sy, color, alpha, image.opacity);
+    let Some(mapping) = Mapping::new(size, image.rect, &surface.clip()) else {
+        return;
     };
+    let (first_row, last_row) = mapping.rows;
+    let opacity = image.opacity;
 
-    match &image.handle {
-        Handle::Rgba { width, pixels, .. } => {
+    match (&image.handle, encoded) {
+        (Handle::Rgba { width, pixels, .. }, _) => {
+            let row_bytes = *width as usize * 4;
+
             for sy in first_row..=last_row {
-                for sx in 0..*width {
-                    let i = ((sy * width + sx) * 4) as usize;
-                    let p = &pixels[i..i + 4];
-                    put(sx, sy, Rgb888::new(p[0], p[1], p[2]), p[3]);
-                }
+                let row = &pixels[sy as usize * row_bytes..][..row_bytes];
+
+                mapping.row(surface, sy, opacity, |sx| {
+                    let p = &row[sx as usize * 4..][..4];
+
+                    Some((Rgb888::new(p[0], p[1], p[2]), p[3]))
+                });
             }
         }
-        Handle::Raw {
-            width,
-            format,
-            pixels,
-            ..
-        } => {
+        (
+            Handle::Raw {
+                width,
+                format,
+                pixels,
+                ..
+            },
+            _,
+        ) => {
             let row_bytes = format.row_bytes(*width) as usize;
 
             for sy in first_row..=last_row {
                 let row = &pixels[sy as usize * row_bytes..][..row_bytes];
 
-                for sx in 0..*width {
-                    let (color, alpha) = raw_pixel(*format, row, sx as usize);
-                    put(sx, sy, color, alpha);
-                }
+                mapping.row(surface, sy, opacity, |sx| {
+                    Some(raw_pixel(*format, row, sx as usize))
+                });
             }
         }
-        Handle::Bytes(_, bytes) => match Encoded::parse(bytes) {
-            Ok(Encoded::Bmp(bmp)) => {
-                for sy in first_row..=last_row {
-                    for sx in 0..size.width {
-                        if let Some(color) =
-                            bmp.pixel(Point::new(sx as i32, sy as i32))
-                        {
-                            put(sx, sy, color, 255);
-                        }
-                    }
-                }
+        (Handle::Bytes(..), Some(Encoded::Bmp(bmp))) => {
+            for sy in first_row..=last_row {
+                mapping.row(surface, sy, opacity, |sx| {
+                    bmp.pixel(Point::new(sx as i32, sy as i32))
+                        .map(|color| (color, 255))
+                });
             }
-            Ok(Encoded::Qoi(qoi)) => {
-                // QOI is a stream: decode up to the last visible row.
-                let width = size.width;
+        }
+        (Handle::Bytes(id, bytes), Some(Encoded::Qoi(_))) => {
+            // QOI is a stream. Strips are drawn from top to bottom, so
+            // the decoder goes on from where the previous strip left it
+            // (ADR 0029), or starts again.
+            let data = QoiCursor::stream(bytes);
+            let width = u64::from(size.width);
+            let first_column = u64::from(mapping.columns.0);
+            let start = u64::from(first_row) * width;
 
-                for (i, color) in qoi.pixels().enumerate() {
-                    let (sx, sy) = (i as u32 % width, i as u32 / width);
+            let mut cursor = surface
+                .scratch_mut()
+                .qoi
+                .take()
+                .filter(|cursor| cursor.id == *id && cursor.pixel <= start)
+                .unwrap_or_else(|| QoiCursor::new(*id));
+            // Where the next strip can go on from: it may start with the
+            // last source row of this one (when scaling up).
+            let mut checkpoint = None;
 
-                    if sy > last_row {
-                        break;
-                    }
+            for sy in first_row..=last_row {
+                let row_start = u64::from(sy) * width;
 
-                    if sy >= first_row {
-                        put(sx, sy, color, 255);
-                    }
+                cursor.seek(data, row_start);
+
+                if sy == last_row {
+                    checkpoint = Some(cursor.clone());
                 }
+
+                cursor.seek(data, row_start + first_column);
+                mapping.row(surface, sy, opacity, |_| {
+                    cursor.next(data).map(|color| (color, 255))
+                });
             }
-            Err(_) => {}
-        },
+
+            surface.scratch_mut().qoi = checkpoint;
+        }
+        (Handle::Bytes(..), None) => {}
+    }
+}
+
+/// A QOI decoder that can stop and go on later: it holds a position in the
+/// data of an image instead of borrowing it.
+///
+/// It decodes like `tinyqoi` (which still validates the header): the alpha
+/// channel only takes part in the color index.
+#[derive(Debug, Clone)]
+pub(crate) struct QoiCursor {
+    /// The image being decoded.
+    id: image::Id,
+    /// How many pixels were decoded.
+    pixel: u64,
+    /// The next byte of the stream.
+    offset: usize,
+    color: Rgb888,
+    alpha: u8,
+    /// The colors seen, by their hash.
+    colors: [(Rgb888, u8); 64],
+    /// Pixels left of a run of `color`.
+    run: u8,
+}
+
+impl QoiCursor {
+    const HEADER: usize = 14;
+    const END: usize = 8;
+
+    /// The chunks of a QOI file validated by `tinyqoi`: what follows the
+    /// header, without the end marker.
+    fn stream(bytes: &[u8]) -> &[u8] {
+        bytes
+            .get(Self::HEADER..bytes.len().saturating_sub(Self::END))
+            .unwrap_or(&[])
+    }
+
+    fn new(id: image::Id) -> Self {
+        Self {
+            id,
+            pixel: 0,
+            offset: 0,
+            color: Rgb888::BLACK,
+            alpha: 255,
+            colors: [(Rgb888::BLACK, 0); 64],
+            run: 0,
+        }
+    }
+
+    /// Decodes pixels until `pixel` is the next one (or the data ends).
+    fn seek(&mut self, data: &[u8], pixel: u64) {
+        while self.pixel < pixel {
+            if self.next(data).is_none() {
+                break;
+            }
+        }
+    }
+
+    /// Decodes the next pixel; `None` when the data ends.
+    fn next(&mut self, data: &[u8]) -> Option<Rgb888> {
+        let color = self.decode(data)?;
+
+        self.pixel += 1;
+
+        Some(color)
+    }
+
+    fn take<const N: usize>(&mut self, data: &[u8]) -> Option<[u8; N]> {
+        let bytes = data.get(self.offset..self.offset + N)?;
+
+        self.offset += N;
+        bytes.try_into().ok()
+    }
+
+    fn decode(&mut self, data: &[u8]) -> Option<Rgb888> {
+        if self.run > 0 {
+            self.run -= 1;
+            return Some(self.color);
+        }
+
+        let [byte] = self.take(data)?;
+        let previous = self.color;
+
+        match byte {
+            0xfe => {
+                let [r, g, b] = self.take(data)?;
+
+                self.color = Rgb888::new(r, g, b);
+            }
+            0xff => {
+                let [r, g, b, a] = self.take(data)?;
+
+                self.color = Rgb888::new(r, g, b);
+                self.alpha = a;
+            }
+            _ => match byte >> 6 {
+                0b00 => {
+                    (self.color, self.alpha) =
+                        self.colors[usize::from(byte & 0x3f)];
+
+                    return Some(self.color);
+                }
+                0b01 => {
+                    let diff = |channel: u8, shift: u8| {
+                        channel
+                            .wrapping_add((byte >> shift) & 0x3)
+                            .wrapping_sub(2)
+                    };
+
+                    self.color = Rgb888::new(
+                        diff(previous.r(), 4),
+                        diff(previous.g(), 2),
+                        diff(previous.b(), 0),
+                    );
+                }
+                0b10 => {
+                    let [second] = self.take(data)?;
+                    let dg = (byte & 0x3f).wrapping_sub(32);
+                    let dr = (second >> 4).wrapping_sub(8).wrapping_add(dg);
+                    let db = (second & 0x0f).wrapping_sub(8).wrapping_add(dg);
+
+                    self.color = Rgb888::new(
+                        previous.r().wrapping_add(dr),
+                        previous.g().wrapping_add(dg),
+                        previous.b().wrapping_add(db),
+                    );
+                }
+                _ => {
+                    self.run = byte & 0x3f;
+
+                    return Some(self.color);
+                }
+            },
+        }
+
+        let hash = self
+            .color
+            .r()
+            .wrapping_mul(3)
+            .wrapping_add(self.color.g().wrapping_mul(5))
+            .wrapping_add(self.color.b().wrapping_mul(7))
+            .wrapping_add(self.alpha.wrapping_mul(11))
+            % 64;
+
+        self.colors[usize::from(hash)] = (self.color, self.alpha);
+
+        Some(self.color)
     }
 }
 
@@ -281,81 +464,111 @@ fn raw_pixel(format: Format, row: &[u8], x: usize) -> (Rgb888, u8) {
 struct Mapping {
     source: Size<u32>,
     rect: Rectangle,
-    clip: Rectangle,
+    /// The first and last source rows that map into the visible rows.
+    rows: (u32, u32),
+    /// The first and last source columns that map into the visible
+    /// columns.
+    columns: (u32, u32),
 }
 
 impl Mapping {
-    fn new(source: Size<u32>, rect: Rectangle, clip: &Rectangle) -> Self {
-        Self {
-            source,
-            rect,
-            clip: convert::intersect(clip, &rect),
-        }
-    }
+    /// Maps `source` pixels to `rect`, of which only `clip` is visible.
+    /// Returns `None` if nothing is.
+    fn new(
+        source: Size<u32>,
+        rect: Rectangle,
+        clip: &Rectangle,
+    ) -> Option<Self> {
+        let clip = convert::intersect(clip, &rect);
 
-    /// The destination span `[start, end)` covered by source index `i` along
-    /// an axis of `source` pixels mapped to `dest` pixels starting at `origin`.
-    fn span(i: u32, source: u32, dest: u32, origin: i32) -> (i32, i32) {
-        let start = u64::from(i) * u64::from(dest) / u64::from(source);
-        let end = (u64::from(i) + 1) * u64::from(dest) / u64::from(source);
-
-        (origin + start as i32, origin + end as i32)
-    }
-
-    /// The source rows that map into the visible destination rows.
-    fn source_rows(&self) -> Option<(u32, u32)> {
-        if convert::is_empty(&self.clip) {
+        if convert::is_empty(&clip) {
             return None;
         }
 
-        let dest = u64::from(self.rect.size.height);
-        let source = u64::from(self.source.height);
-        let top = (self.clip.top_left.y - self.rect.top_left.y) as u64;
-        let bottom = top + u64::from(self.clip.size.height) - 1;
+        let range = |offset: i32, length: u32, source: u32, dest: u32| {
+            let first = u64::from(offset as u32);
+            let last = first + u64::from(length) - 1;
+            // Source index `i` covers `[i * dest / source, (i + 1) * dest
+            // / source)`: the one that covers `d` is the first whose end
+            // is after it.
+            let map = |d: u64| {
+                (((d + 1) * u64::from(source) - 1) / u64::from(dest)) as u32
+            };
 
-        let first = (top * source / dest) as u32;
-        let last =
-            ((bottom * source / dest) as u32).min(self.source.height - 1);
+            (map(first), map(last).min(source - 1))
+        };
 
-        Some((first, last))
+        Some(Self {
+            source,
+            rect,
+            rows: range(
+                clip.top_left.y - rect.top_left.y,
+                clip.size.height,
+                source.height,
+                rect.size.height,
+            ),
+            columns: range(
+                clip.top_left.x - rect.top_left.x,
+                clip.size.width,
+                source.width,
+                rect.size.width,
+            ),
+        })
     }
 
-    fn fill<C: DisplayColor>(
+    /// Where source index `i` starts along an axis of `source` pixels
+    /// mapped to `dest` pixels: `i * dest / source`.
+    fn start(i: u32, source: u32, dest: u32) -> i32 {
+        // 64-bit divisions are slow on 32-bit targets, and rarely needed.
+        match i.checked_mul(dest) {
+            Some(product) => (product / source) as i32,
+            None => (u64::from(i) * u64::from(dest) / u64::from(source)) as i32,
+        }
+    }
+
+    /// Draws the visible pixels of the source row `sy`. `pixel` is called
+    /// with every visible source column, in order, and returns its color
+    /// and alpha (`None`: nothing to draw).
+    fn row<C: DisplayColor>(
         &self,
         surface: &mut Surface<'_, C>,
-        sx: u32,
         sy: u32,
-        color: Rgb888,
-        alpha: u8,
         opacity: u8,
+        mut pixel: impl FnMut(u32) -> Option<(Rgb888, u8)>,
     ) {
-        let alpha = mul_u8(alpha, opacity);
+        let (height, rows) = (self.source.height, self.rect.size.height);
+        let y0 = self.rect.top_left.y + Self::start(sy, height, rows);
+        let y1 = self.rect.top_left.y + Self::start(sy + 1, height, rows);
 
-        if alpha == 0 {
+        if y0 == y1 {
             return;
         }
 
-        let (x0, x1) = Self::span(
-            sx,
-            self.source.width,
-            self.rect.size.width,
-            self.rect.top_left.x,
-        );
-        let (y0, y1) = Self::span(
-            sy,
-            self.source.height,
-            self.rect.size.height,
-            self.rect.top_left.y,
-        );
+        let (width, columns) = (self.source.width, self.rect.size.width);
+        let left = self.rect.top_left.x;
+        let mut x0 = left + Self::start(self.columns.0, width, columns);
 
-        if x0 == x1 || y0 == y1 {
-            return;
-        }
+        for sx in self.columns.0..=self.columns.1 {
+            let x1 = left + Self::start(sx + 1, width, columns);
+            let sample = pixel(sx);
 
-        surface.set_alpha(alpha);
+            if let Some((color, alpha)) = sample
+                && x1 > x0
+            {
+                let alpha = mul_u8(alpha, opacity);
 
-        for y in y0..y1 {
-            surface.hspan(y, x0, x1, C::from(color));
+                if alpha > 0 {
+                    let color = C::from(color);
+
+                    surface.set_alpha(alpha);
+
+                    for y in y0..y1 {
+                        surface.hspan(y, x0, x1, color);
+                    }
+                }
+            }
+
+            x0 = x1;
         }
     }
 }
@@ -456,6 +669,203 @@ mod tests {
         qoi.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 1]);
 
         assert_eq!(render(Handle::from_bytes(Bytes::from(qoi)), 2, 1), [G, W]);
+    }
+
+    /// A QOI image of pseudo-random pixels that uses every kind of chunk.
+    fn qoi(width: u32, height: u32) -> Vec<u8> {
+        let mut data = Vec::new();
+        data.extend_from_slice(b"qoif");
+        data.extend_from_slice(&width.to_be_bytes());
+        data.extend_from_slice(&height.to_be_bytes());
+        data.extend_from_slice(&[4, 0]);
+
+        let mut state = 0x9e37_79b9_u32;
+        let mut random = |range: u32| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            (state % range) as u8
+        };
+        let mut pixels = 0;
+
+        while pixels < width * height {
+            pixels += 1;
+
+            match random(6) {
+                0 => data.extend_from_slice(&[
+                    0xfe,
+                    random(256),
+                    random(256),
+                    random(256),
+                ]),
+                1 => data.extend_from_slice(&[
+                    0xff,
+                    random(256),
+                    random(256),
+                    random(256),
+                    random(256),
+                ]),
+                2 => data.push(random(64)),
+                3 => data.push(0x40 | random(64)),
+                4 => data.extend_from_slice(&[0x80 | random(64), random(256)]),
+                _ => {
+                    let run = random(20);
+                    data.push(0xc0 | run);
+                    pixels += u32::from(run);
+                }
+            }
+        }
+
+        data.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 1]);
+        data
+    }
+
+    #[test]
+    fn the_qoi_cursor_decodes_like_tinyqoi() {
+        let data = qoi(40, 30);
+        let handle = Handle::from_bytes(Bytes::from(data.clone()));
+        let reference = tinyqoi::Qoi::new(&data).unwrap();
+        let stream = QoiCursor::stream(&data);
+        let mut cursor = QoiCursor::new(handle.id());
+
+        for (i, expected) in reference.pixels().take(40 * 30).enumerate() {
+            assert_eq!(cursor.next(stream), Some(expected), "pixel {i}");
+        }
+
+        // Seeking decodes up to a pixel.
+        let mut cursor = QoiCursor::new(handle.id());
+        cursor.seek(stream, 777);
+        assert_eq!(cursor.next(stream), reference.pixels().nth(777));
+    }
+
+    /// Draws `handle` scaled to `w`×`h` at (1, 1) of a larger display, in
+    /// strips of `rows` rows, sending only the columns `[x0, x1)`.
+    fn render_strips(
+        handle: &Handle,
+        (w, h): (u32, u32),
+        rows: u32,
+        (x0, x1): (i32, i32),
+    ) -> Vec<Rgb888> {
+        let size = Size::new(w + 2, h + 2);
+        let mut renderer = Renderer::<Rgb888>::new();
+        renderer.reset(rect(size.width as f32, size.height as f32));
+
+        let bounds = IRect::new(
+            IPoint::new(1.0, 1.0),
+            iced_core::Size::new(w as f32, h as f32),
+        );
+        renderer.draw_image(image::Image::new(handle.clone()), bounds, bounds);
+
+        let mut pixels =
+            vec![Rgb888::BLACK; (size.width * size.height) as usize];
+        let mut buffer = vec![Rgb888::BLACK; (size.width * rows) as usize];
+        let mut scratch = crate::raster::Scratch::default();
+
+        for top in (0..size.height).step_by(rows as usize) {
+            let strip = Rectangle::new(
+                Point::new(x0, top as i32),
+                embedded_graphics::geometry::Size::new(
+                    (x1 - x0) as u32,
+                    rows.min(size.height - top),
+                ),
+            );
+            let len = (strip.size.width * strip.size.height) as usize;
+            let mut surface = Surface::with_scratch(
+                &mut buffer[..len],
+                strip,
+                core::mem::take(&mut scratch),
+            );
+
+            for item in renderer.items() {
+                crate::raster::draw(item, &mut surface);
+            }
+
+            scratch = surface.into_scratch();
+
+            for (i, pixel) in buffer[..len].iter().enumerate() {
+                let x = x0 as u32 + i as u32 % strip.size.width;
+                let y = top + i as u32 / strip.size.width;
+
+                pixels[(y * size.width + x) as usize] = *pixel;
+            }
+
+            buffer.fill(Rgb888::BLACK);
+        }
+
+        pixels
+    }
+
+    #[test]
+    fn strips_and_columns_match_a_full_buffer() {
+        let data = qoi(13, 9);
+        let reference = tinyqoi::Qoi::new(&data).unwrap();
+        let raw: Vec<u8> = reference
+            .pixels()
+            .take(13 * 9)
+            .flat_map(|c| [c.r(), c.g(), c.b()])
+            .collect();
+
+        let handles = [
+            Handle::from_bytes(Bytes::from(data.clone())),
+            Handle::from_raw(13, 9, Format::Rgb888, Bytes::from(raw)),
+        ];
+
+        // Scaled up, at its size and scaled down.
+        for (w, h) in [(30, 31), (13, 9), (7, 4)] {
+            let full =
+                render_strips(&handles[1], (w, h), h + 2, (0, w as i32 + 2));
+
+            // Source pixel `i` covers `[i * dest / source, (i + 1) * dest /
+            // source)` along each axis.
+            let source_of = |d: u32, dest: u32, source: u32| {
+                (0..source).find(|i| (i + 1) * dest / source > d).unwrap()
+            };
+
+            for y in 0..h {
+                for x in 0..w {
+                    let (sx, sy) = (source_of(x, w, 13), source_of(y, h, 9));
+                    let source = reference
+                        .pixels()
+                        .nth((sy * 13 + sx) as usize)
+                        .unwrap();
+
+                    assert_eq!(
+                        full[((y + 1) * (w + 2) + x + 1) as usize],
+                        source,
+                        "{w}x{h} at {x},{y}"
+                    );
+                }
+            }
+
+            for handle in &handles {
+                for rows in [1, 2, 3, 5, h + 2] {
+                    let strips =
+                        render_strips(handle, (w, h), rows, (0, w as i32 + 2));
+                    let differs =
+                        strips.iter().zip(&full).position(|(a, b)| a != b);
+
+                    assert_eq!(
+                        differs, None,
+                        "{w}x{h}, {rows} rows per strip, {handle:?}"
+                    );
+                }
+
+                // A window of columns shows the same pixels.
+                let (x0, x1) = (3, 6);
+                let window = render_strips(handle, (w, h), 2, (x0, x1));
+
+                for (i, pixel) in window.iter().enumerate() {
+                    let x = (i as u32 % (w + 2)) as i32;
+                    let expected = if (x0..x1).contains(&x) {
+                        full[i]
+                    } else {
+                        Rgb888::BLACK
+                    };
+
+                    assert_eq!(*pixel, expected, "{w}x{h}, pixel {i}");
+                }
+            }
+        }
     }
 
     #[test]

@@ -210,7 +210,15 @@ impl Ramp {
         x0: i32,
         x1: i32,
     ) {
-        if x0 >= x1 {
+        // Only the pixels inside the clip are computed.
+        let clip = surface.clip();
+        let x0 = x0.max(clip.top_left.x);
+        let x1 = x1.min(clip.top_left.x + clip.size.width as i32);
+
+        if x0 >= x1
+            || y < clip.top_left.y
+            || y >= clip.top_left.y + clip.size.height as i32
+        {
             return;
         }
 

@@ -120,7 +120,7 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0007](docs/adr/0007-vector-icons-instead-of-icon-font.md) | Vector icons instead of an icon font | Accepted, amended by 0013 |
 | [0008](docs/adr/0008-no-text-editor-in-v1.md) | No text editor in the first version | Accepted |
 | [0009](docs/adr/0009-canvas-via-lyon-flattening-and-scanline-fill.md) | Canvas via lyon flattening and scanline fill | Accepted, amended by 0013 |
-| [0010](docs/adr/0010-image-formats-raw-bmp-qoi.md) | Image formats: raw, BMP and QOI | Accepted |
+| [0010](docs/adr/0010-image-formats-raw-bmp-qoi.md) | Image formats: raw, BMP and QOI | Accepted, amended by 0029 |
 | [0011](docs/adr/0011-unsupported-features-shadows-gradients-rotation.md) | Unsupported features: shadows, gradients, rotation, anti-aliasing, damage tracking | Accepted, anti-aliasing superseded by 0013, damage tracking by 0015, quad gradients by 0021 |
 | [0012](docs/adr/0012-use-conventional-commits.md) | Use Conventional Commits | Accepted |
 | [0013](docs/adr/0013-antialiased-geometry.md) | Anti-aliased geometry | Accepted |
@@ -139,3 +139,4 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0026](docs/adr/0026-every-widget-in-the-readme-widget-gallery.md) | Every widget in the README widget gallery | Accepted, amended by 0028 |
 | [0027](docs/adr/0027-damage-tracking-by-columns.md) | Damage tracking by columns | Accepted |
 | [0028](docs/adr/0028-readme-gallery-checked-by-tests.md) | README gallery checked by tests | Accepted |
+| [0029](docs/adr/0029-resumable-qoi-decoding-across-strips.md) | Resumable QOI decoding across strips | Accepted |

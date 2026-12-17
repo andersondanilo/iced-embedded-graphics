@@ -2,9 +2,9 @@
 pub(crate) mod polygon;
 mod surface;
 
-pub(crate) use surface::Surface;
+pub(crate) use surface::{Scratch, Surface};
 
-use crate::color::DisplayColor;
+use crate::color::{DisplayColor, Source, mul_u8};
 use crate::primitive::{Item, Primitive, TextRun};
 use crate::text::{Face, GrayFont};
 
@@ -76,27 +76,66 @@ fn draw_gray<C: DisplayColor>(
     surface: &mut Surface<'_, C>,
 ) {
     let clip = surface.clip();
+
+    if clip.size.width == 0 || clip.size.height == 0 {
+        return;
+    }
+
     let clip_top = clip.top_left.y;
     let clip_bottom = clip_top + clip.size.height as i32;
+    let clip_right = clip.top_left.x + clip.size.width as i32;
     let baseline = run.origin.y + i32::from(font.ascent());
     let color = run.paint.color;
+    let source = Source::new(color);
+    // The opacity of each 4-bit coverage.
+    let alpha = surface.alpha();
+    let alphas: [u8; 16] =
+        core::array::from_fn(|coverage| mul_u8(alpha, coverage as u8 * 17));
+    // The pen is only needed after the clip to end the lines.
+    let lines = run.underline || run.strikethrough;
     let mut pen = run.origin.x;
 
     for c in text.chars() {
+        // Glyphs start at most 128 pixels before the pen (`left` is an
+        // `i8`): the rest of the run is right of the clip.
+        if !lines && pen - 128 >= clip_right {
+            break;
+        }
+
         let glyph = font.glyph(c);
-        let bitmap = font.bitmap(&glyph);
-        let stride = usize::from(glyph.width).div_ceil(2);
+        let width = i32::from(glyph.width);
         let x0 = pen + i32::from(glyph.left);
         let y0 = baseline - i32::from(glyph.top);
 
-        for (row, bytes) in bitmap.chunks(stride.max(1)).enumerate() {
+        pen += i32::from(glyph.advance);
+
+        // The rows of the glyph inside the clip.
+        let first = (clip_top - y0).max(0);
+        let last = (clip_bottom - y0).min(i32::from(glyph.height));
+
+        if first >= last || x0 >= clip_right || x0 + width <= clip.top_left.x {
+            continue;
+        }
+
+        let bitmap = font.bitmap(&glyph);
+        let stride = usize::from(glyph.width).div_ceil(2);
+
+        for (row, bytes) in bitmap
+            .chunks(stride.max(1))
+            .enumerate()
+            .skip(first as usize)
+            .take((last - first) as usize)
+        {
             let y = y0 + row as i32;
 
-            if y < clip_top || y >= clip_bottom {
+            let Some((pixels, start)) = surface.span_mut(y, x0, x0 + width)
+            else {
                 continue;
-            }
+            };
 
-            for column in 0..usize::from(glyph.width) {
+            let first_column = (start - x0) as usize;
+
+            for (pixel, column) in pixels.iter_mut().zip(first_column..) {
                 let byte = bytes[column / 2];
                 let nibble = if column % 2 == 0 {
                     byte >> 4
@@ -105,17 +144,10 @@ fn draw_gray<C: DisplayColor>(
                 };
 
                 if nibble != 0 {
-                    surface.blend_pixel(
-                        x0 + column as i32,
-                        y,
-                        color,
-                        nibble * 17,
-                    );
+                    *pixel = source.over(*pixel, alphas[usize::from(nibble)]);
                 }
             }
         }
-
-        pen += i32::from(glyph.advance);
     }
 
     let thickness = (i32::from(font.size()) / 14).max(1);

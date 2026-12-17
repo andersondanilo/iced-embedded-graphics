@@ -197,25 +197,30 @@ impl Path {
         let outer = radius + width / 2.0;
         let inner = (radius - width / 2.0).max(0.0);
         let step = step(outer);
-        let angles = || grid(start, end, step);
+        // The direction of every angle, computed once for both sides of
+        // the band (and for the caps).
+        let directions: Vec<(f32, f32)> =
+            grid(start, end, step).map(direction).collect();
+        let on = |radius: f32, direction| along(center, radius, direction);
 
-        let band = angles().map(|a| at(center, outer, a));
+        let band = directions.iter().map(|&d| on(outer, d));
 
         if inner > 0.0 {
-            let back: Vec<f32> = angles().collect();
-
             self.push_polygon(
-                band.chain(
-                    back.into_iter().rev().map(|a| at(center, inner, a)),
-                ),
+                band.chain(directions.iter().rev().map(|&d| on(inner, d))),
             );
         } else {
             self.push_polygon(band.chain(core::iter::once(center)));
         }
 
         if cap == Cap::Round && !full {
-            self.push_circle(at(center, radius, start), width / 2.0);
-            self.push_circle(at(center, radius, end), width / 2.0);
+            // The first and last directions are the ends of the arc.
+            if let (Some(&first), Some(&last)) =
+                (directions.first(), directions.last())
+            {
+                self.push_circle(on(radius, first), width / 2.0);
+                self.push_circle(on(radius, last), width / 2.0);
+            }
         }
     }
 
@@ -284,10 +289,23 @@ fn positive(value: f32) -> bool {
 
 /// The point at `angle` on the circle of `radius` around `center`.
 pub(crate) fn at(center: Point, radius: f32, angle: f32) -> Point {
-    Point::new(
-        center.x + radius * libm::cosf(angle),
-        center.y + radius * libm::sinf(angle),
-    )
+    along(center, radius, direction(angle))
+}
+
+/// The cosine and sine of `angle`. They are the expensive part of a point
+/// on a circle (floats are emulated on the main targets): compute them once
+/// for the points that share an angle, and place those with [`along`].
+pub(crate) fn direction(angle: f32) -> (f32, f32) {
+    (libm::cosf(angle), libm::sinf(angle))
+}
+
+/// The point `radius` away from `center` in a [`direction`].
+pub(crate) fn along(
+    center: Point,
+    radius: f32,
+    (cos, sin): (f32, f32),
+) -> Point {
+    Point::new(center.x + radius * cos, center.y + radius * sin)
 }
 
 /// Twice the signed area of a polygon (positive: clockwise on screen).

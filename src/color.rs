@@ -50,22 +50,49 @@ pub(crate) fn blend<C: DisplayColor>(dst: C, src: C, alpha: u8) -> C {
     match alpha {
         0 => dst,
         255 => src,
-        _ => {
-            let d: Rgb888 = dst.into();
-            let s: Rgb888 = src.into();
+        _ => mix(dst, src.into(), alpha),
+    }
+}
 
-            let a = u16::from(alpha);
-            let ia = 255 - a;
-            let mix = |s: u8, d: u8| {
-                let x = u16::from(s) * a + u16::from(d) * ia + 128;
+/// A color to blend over many pixels: it is converted to [`Rgb888`] once
+/// instead of once per pixel.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Source<C> {
+    color: C,
+    rgb: Rgb888,
+}
 
-                ((x + (x >> 8)) >> 8) as u8
-            };
-
-            Rgb888::new(mix(s.r(), d.r()), mix(s.g(), d.g()), mix(s.b(), d.b()))
-                .into()
+impl<C: DisplayColor> Source<C> {
+    pub fn new(color: C) -> Self {
+        Self {
+            color,
+            rgb: color.into(),
         }
     }
+
+    /// Blends the color over `dst` with the given alpha: the same as
+    /// [`blend`].
+    pub fn over(&self, dst: C, alpha: u8) -> C {
+        match alpha {
+            0 => dst,
+            255 => self.color,
+            _ => mix(dst, self.rgb, alpha),
+        }
+    }
+}
+
+fn mix<C: DisplayColor>(dst: C, s: Rgb888, alpha: u8) -> C {
+    let d: Rgb888 = dst.into();
+
+    let a = u16::from(alpha);
+    let ia = 255 - a;
+    let mix = |s: u8, d: u8| {
+        let x = u16::from(s) * a + u16::from(d) * ia + 128;
+
+        ((x + (x >> 8)) >> 8) as u8
+    };
+
+    Rgb888::new(mix(s.r(), d.r()), mix(s.g(), d.g()), mix(s.b(), d.b())).into()
 }
 
 #[cfg(test)]
@@ -86,6 +113,18 @@ mod tests {
         assert_eq!(c, Rgb888::new(128, 128, 128));
         assert_eq!(blend(Rgb888::BLACK, Rgb888::RED, 255), Rgb888::RED);
         assert_eq!(blend(Rgb888::BLACK, Rgb888::RED, 0), Rgb888::BLACK);
+    }
+
+    #[test]
+    fn a_source_blends_like_blend() {
+        use embedded_graphics::pixelcolor::Rgb565;
+
+        let (dst, src) = (Rgb565::new(3, 40, 9), Rgb565::new(30, 2, 17));
+        let source = Source::new(src);
+
+        for alpha in 0..=255 {
+            assert_eq!(source.over(dst, alpha), blend(dst, src, alpha));
+        }
     }
 
     #[test]

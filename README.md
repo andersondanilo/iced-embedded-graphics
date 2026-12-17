@@ -24,7 +24,7 @@ with any `embedded-graphics` `DrawTarget`.
 - **Touch input**: `TouchTracker` turns polled touch controller samples
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
-  `arc`, `bar`, `button_matrix`, `gauge`, `scale`, `battery`, `wifi`,
+  `arc`, `bar`, `button_matrix`, `calendar`, `gauge`, `scale`, `battery`, `wifi`,
   `signal`, `clock`, `led`, `list`, `message_box`, `spinbox`, `spinner`, `roller`, `chart`, `tile_view`
   and an on-screen `keyboard` that types into `text_input` by touch, on
   rectangular and round screens. See the [widget gallery](#widget-gallery).
@@ -363,6 +363,32 @@ column![
 ```
 
 ![button matrix](tests/snapshots/extra_button_matrix.png)
+
+#### Calendar
+
+A month as a grid of days, with the month and year on top and, when there
+is an `on_month_change`, arrows to go to the previous and next months. The
+application keeps the month shown and the selected day, and gives the
+calendar today's date: it has no clock. Days of the neighbouring months
+fill the grid, dimmed, and cannot be selected. Names can be translated and
+the weeks can start on any day. Like the list, a day is selected when the
+finger lifts close to where it went down, so a calendar on a page of a tile
+view can still be swiped.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::{calendar, calendar::Date};
+
+column![
+    calendar(2026, 12)
+        .selected(Some(Date::new(2026, 12, 17)))
+        .today(Date::new(2026, 12, 15))
+        .on_select(|_date| Message::Ok)
+        .on_month_change(|_year, _month| Message::Ok),
+]
+.padding(4)
+```
+
+![calendar](tests/snapshots/extra_calendar.png)
 
 #### Gauge
 

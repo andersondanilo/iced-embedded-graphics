@@ -230,6 +230,30 @@ fn button_matrix() {
     );
 }
 
+fn calendars<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: calendar
+    use iced_embedded_graphics::extra_widgets::{calendar, calendar::Date};
+
+    column![
+        calendar(2026, 12)
+            .selected(Some(Date::new(2026, 12, 17)))
+            .today(Date::new(2026, 12, 15))
+            .on_select(|_date| Message::Ok)
+            .on_month_change(|_year, _month| Message::Ok),
+    ]
+    .padding(4)
+    // end
+    .into()
+}
+
+#[test]
+fn calendar() {
+    assert_snapshot(
+        "extra_calendar",
+        &render(calendars(), &Theme::Dark, 204, 200),
+    );
+}
+
 fn gauges<'a>() -> Element<'a, Message, Theme, R> {
     // gallery: gauge
     use iced_embedded_graphics::extra_widgets::gauge;

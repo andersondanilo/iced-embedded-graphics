@@ -25,7 +25,7 @@ with any `embedded-graphics` `DrawTarget`.
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
   `arc`, `bar`, `button_matrix`, `gauge`, `scale`, `battery`, `wifi`,
-  `signal`, `led`, `message_box`, `spinner`, `roller`, `chart`, `tile_view`
+  `signal`, `clock`, `led`, `message_box`, `spinner`, `roller`, `chart`, `tile_view`
   and an on-screen `keyboard` that types into `text_input` by touch, on
   rectangular and round screens. See the [widget gallery](#widget-gallery).
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
@@ -476,6 +476,34 @@ column![
 
 ![status icons, dark](tests/snapshots/extra_indicator_dark.png)
 ![status icons, light](tests/snapshots/extra_indicator_light.png)
+
+#### Clock
+
+An analog clock with ticks, optional numbers, hands for the hours and
+minutes and an optional one for the seconds. It shows the time the
+application gives it (from a real-time clock, say, updated by a
+subscription) and keeps no clock of its own: the hour hand moves with the
+minutes and the minute hand with the seconds.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::clock;
+
+row![
+    clock(10, 8).second(35).numbers(true).size(130),
+    clock(3, 30)
+        .ticks(false)
+        .style(|theme: &Theme| clock::Style {
+            face: Some(theme.extended_palette().background.weak.color),
+            ..clock::default(theme)
+        })
+        .size(90),
+]
+.spacing(8)
+.padding(4)
+.align_y(alignment::Vertical::Center)
+```
+
+![clock](tests/snapshots/extra_clock.png)
 
 #### LED
 

@@ -341,6 +341,32 @@ fn indicator() {
     );
 }
 
+fn clocks<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: clock
+    use iced_embedded_graphics::extra_widgets::clock;
+
+    row![
+        clock(10, 8).second(35).numbers(true).size(130),
+        clock(3, 30)
+            .ticks(false)
+            .style(|theme: &Theme| clock::Style {
+                face: Some(theme.extended_palette().background.weak.color),
+                ..clock::default(theme)
+            })
+            .size(90),
+    ]
+    .spacing(8)
+    .padding(4)
+    .align_y(alignment::Vertical::Center)
+    // end
+    .into()
+}
+
+#[test]
+fn clock() {
+    assert_snapshot("extra_clock", &render(clocks(), &Theme::Dark, 250, 140));
+}
+
 fn leds<'a>() -> Element<'a, Message, Theme, R> {
     // gallery: led
     use iced_embedded_graphics::extra_widgets::led;

@@ -25,7 +25,7 @@ with any `embedded-graphics` `DrawTarget`.
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
   `arc`, `bar`, `button_matrix`, `gauge`, `scale`, `battery`, `wifi`,
-  `signal`, `clock`, `led`, `message_box`, `spinbox`, `spinner`, `roller`, `chart`, `tile_view`
+  `signal`, `clock`, `led`, `list`, `message_box`, `spinbox`, `spinner`, `roller`, `chart`, `tile_view`
   and an on-screen `keyboard` that types into `text_input` by touch, on
   rectangular and round screens. See the [widget gallery](#widget-gallery).
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
@@ -527,6 +527,48 @@ row![
 | `Theme::Dark` | `Theme::Light` |
 |---|---|
 | ![leds, dark](tests/snapshots/extra_led_dark.png) | ![leds, light](tests/snapshots/extra_led_light.png) |
+
+#### List
+
+Rows of text with an optional icon (any widget) and detail, under section
+headers. A row does not take the finger when it goes down: it sends its
+message when the finger lifts close to where it went down, so a drag on a
+row scrolls the `scrollable` the list is in, or swipes the `tile_view` it is
+a page of, which a list of buttons cannot do (ADR 0020). A row without a
+message looks disabled.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::{led, list, list::item, wifi};
+use iced_embedded_graphics::widget::scrollable;
+
+scrollable(
+    list()
+        .header("Networks")
+        .push(
+            item("Home")
+                .icon(wifi(3))
+                .detail("Connected")
+                .selected(true)
+                .on_press(Message::Pick("Home")),
+        )
+        .push(
+            item("Office")
+                .icon(wifi(1))
+                .on_press(Message::Pick("Office")),
+        )
+        // Without a message, a row cannot be tapped.
+        .push(item("Guest").icon(wifi(2)))
+        .header("Devices")
+        .push(
+            item("Bluetooth")
+                .detail("Off")
+                .on_press(Message::Pick("Bluetooth")),
+        )
+        .push(item("Sensor").icon(led()).on_press(Message::Pick("Sensor"))),
+)
+```
+
+![list](tests/snapshots/extra_list.png)
 
 #### Message box
 

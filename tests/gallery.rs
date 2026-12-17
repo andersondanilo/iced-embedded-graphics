@@ -391,6 +391,45 @@ fn led() {
     assert_snapshot("extra_led_light", &render(leds(), &Theme::Light, 160, 40));
 }
 
+fn lists<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: list
+    use iced_embedded_graphics::extra_widgets::{led, list, list::item, wifi};
+    use iced_embedded_graphics::widget::scrollable;
+
+    scrollable(
+        list()
+            .header("Networks")
+            .push(
+                item("Home")
+                    .icon(wifi(3))
+                    .detail("Connected")
+                    .selected(true)
+                    .on_press(Message::Pick("Home")),
+            )
+            .push(
+                item("Office")
+                    .icon(wifi(1))
+                    .on_press(Message::Pick("Office")),
+            )
+            // Without a message, a row cannot be tapped.
+            .push(item("Guest").icon(wifi(2)))
+            .header("Devices")
+            .push(
+                item("Bluetooth")
+                    .detail("Off")
+                    .on_press(Message::Pick("Bluetooth")),
+            )
+            .push(item("Sensor").icon(led()).on_press(Message::Pick("Sensor"))),
+    )
+    // end
+    .into()
+}
+
+#[test]
+fn list() {
+    assert_snapshot("extra_list", &render(lists(), &Theme::Dark, 220, 232));
+}
+
 fn message_boxes<'a>() -> Element<'a, Message, Theme, R> {
     // gallery: message box
     use iced_embedded_graphics::extra_widgets::message_box;

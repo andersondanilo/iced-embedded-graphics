@@ -24,10 +24,10 @@ with any `embedded-graphics` `DrawTarget`.
 - **Touch input**: `TouchTracker` turns polled touch controller samples
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
-  `arc`, `bar`, `button_matrix`, `gauge`, `scale`, `led`, `message_box`,
-  `spinner`, `roller`, `chart`, `tile_view` and an on-screen
-  `keyboard` that types into `text_input` by touch, on rectangular and round
-  screens. See the [widget gallery](#widget-gallery).
+  `arc`, `bar`, `button_matrix`, `gauge`, `scale`, `battery`, `wifi`,
+  `signal`, `led`, `message_box`, `spinner`, `roller`, `chart`, `tile_view`
+  and an on-screen `keyboard` that types into `text_input` by touch, on
+  rectangular and round screens. See the [widget gallery](#widget-gallery).
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
   `Rgb888` (`Rgb565`, `Rgb888`, `Gray8`, `BinaryColor`...), with alpha
   blending in the strip buffer.
@@ -438,6 +438,44 @@ row![
 ```
 
 ![scale](tests/snapshots/extra_scale.png)
+
+#### Status icons
+
+A `battery`, a `wifi` and a `signal` strength indicator for a status bar,
+drawn at any size with filled shapes. The parts that are lit use the color
+of the text, the others a dimmer one; a battery that is low turns red, and
+a charging one shows a bolt. The pictures show both themes.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::{battery, signal, wifi};
+
+column![
+    row![
+        signal(0),
+        signal(2),
+        signal(4),
+        wifi(0),
+        wifi(1),
+        wifi(3),
+    ]
+    .spacing(10),
+    row![
+        battery(1.0),
+        battery(0.6).charging(true),
+        battery(0.15),
+        battery(0.4).size(36),
+        signal(3).bars(5).size(30),
+        wifi(2).arcs(4).size(30),
+    ]
+    .spacing(10)
+    .align_y(alignment::Vertical::Center),
+]
+.spacing(10)
+.padding(8)
+```
+
+![status icons, dark](tests/snapshots/extra_indicator_dark.png)
+![status icons, light](tests/snapshots/extra_indicator_light.png)
 
 #### LED
 

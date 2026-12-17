@@ -305,6 +305,42 @@ fn scale() {
     assert_snapshot("extra_scale", &render(scales(), &Theme::Dark, 250, 130));
 }
 
+fn indicators<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: status icons
+    use iced_embedded_graphics::extra_widgets::{battery, signal, wifi};
+
+    column![
+        row![signal(0), signal(2), signal(4), wifi(0), wifi(1), wifi(3),]
+            .spacing(10),
+        row![
+            battery(1.0),
+            battery(0.6).charging(true),
+            battery(0.15),
+            battery(0.4).size(36),
+            signal(3).bars(5).size(30),
+            wifi(2).arcs(4).size(30),
+        ]
+        .spacing(10)
+        .align_y(alignment::Vertical::Center),
+    ]
+    .spacing(10)
+    .padding(8)
+    // end
+    .into()
+}
+
+#[test]
+fn indicator() {
+    assert_snapshot(
+        "extra_indicator_dark",
+        &render(indicators(), &Theme::Dark, 250, 80),
+    );
+    assert_snapshot(
+        "extra_indicator_light",
+        &render(indicators(), &Theme::Light, 250, 80),
+    );
+}
+
 fn leds<'a>() -> Element<'a, Message, Theme, R> {
     // gallery: led
     use iced_embedded_graphics::extra_widgets::led;

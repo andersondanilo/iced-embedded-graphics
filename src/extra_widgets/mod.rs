@@ -2,8 +2,9 @@
 //! [LVGL](https://lvgl.io/docs/open/widgets) (ADR 0024).
 //!
 //! - [`arc`](mod@arc), [`gauge`](mod@gauge), [`led`](mod@led),
-//!   [`spinner`](mod@spinner), [`chart`](mod@chart) and
-//!   [`tile_view`](mod@tile_view) draw filled shapes:
+//!   [`spinner`](mod@spinner), [`chart`](mod@chart),
+//!   [`tile_view`](mod@tile_view) and the status icons of
+//!   [`indicator`](mod@indicator) draw filled shapes:
 //!   they work with any renderer that implements [`Renderer`], like the
 //!   crate's [`Renderer`](crate::Renderer), and do not need the `canvas`
 //!   feature.
@@ -17,6 +18,7 @@ pub mod bar;
 pub mod button_matrix;
 pub mod chart;
 pub mod gauge;
+pub mod indicator;
 pub mod keyboard;
 pub mod led;
 pub mod message_box;
@@ -33,6 +35,7 @@ pub use bar::{Bar, bar};
 pub use button_matrix::{ButtonMatrix, button_matrix};
 pub use chart::{Chart, chart};
 pub use gauge::{Gauge, gauge};
+pub use indicator::{Battery, Signal, Wifi, battery, signal, wifi};
 pub use keyboard::{Keyboard, keyboard};
 pub use led::{Led, led};
 pub use message_box::{MessageBox, message_box};

@@ -10,7 +10,9 @@ use iced_embedded_graphics::core::{
     Point as IPoint, Radians, Rectangle, Size as ISize, alignment, font,
     gradient, mouse,
 };
-use iced_embedded_graphics::extra_widgets::{arc, bar, gauge, led};
+use iced_embedded_graphics::extra_widgets::{
+    arc, bar, battery, clock, gauge, led, scale, signal, wifi,
+};
 use iced_embedded_graphics::widget::canvas::{
     self, Frame, Geometry, LineDash, Path, Stroke, path::Arc,
 };
@@ -293,6 +295,16 @@ fn everything<'a, C: DisplayColor + 'a>()
         ]
         .spacing(8)
         .align_y(alignment::Vertical::Center),
+        row![
+            clock(10, 10).second(30).size(56),
+            column![
+                row![battery(0.7), wifi(2), signal(3)].spacing(8),
+                scale(0.0..=10.0).ticks(2, 4).length(100),
+            ]
+            .spacing(4),
+        ]
+        .spacing(8)
+        .align_y(alignment::Vertical::Center),
     ]
     .spacing(6)
     .padding(6)
@@ -309,7 +321,7 @@ fn rgb565() {
             everything(),
             &Theme::Dark,
             200,
-            150,
+            220,
             true,
             &redraw(),
         ),
@@ -342,7 +354,7 @@ fn binary_color() {
             everything(),
             &mono,
             200,
-            150,
+            220,
             false,
             &redraw(),
         ),

@@ -426,6 +426,31 @@ fn message_box() {
     );
 }
 
+fn spinboxes<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: spinbox
+    use iced_embedded_graphics::extra_widgets::spinbox;
+
+    column![
+        spinbox(16.0..=30.0, 21.5, Message::Level).step(0.5),
+        // The minutes of a timer go round.
+        spinbox(0..=59, 59, Message::Hour).wrap(true).text_size(20),
+        // At the end of the range, the plus button is disabled.
+        spinbox(0..=12, 12, Message::Hour).width(Length::Fill),
+    ]
+    .spacing(8)
+    .padding(8)
+    // end
+    .into()
+}
+
+#[test]
+fn spinbox() {
+    assert_snapshot(
+        "extra_spinbox",
+        &render(spinboxes(), &Theme::Dark, 180, 140),
+    );
+}
+
 fn spinners<'a>() -> Element<'a, Message, Theme, R> {
     // gallery: spinner
     use iced_embedded_graphics::extra_widgets::spinner;

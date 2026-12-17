@@ -25,7 +25,7 @@ with any `embedded-graphics` `DrawTarget`.
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
   `arc`, `bar`, `button_matrix`, `gauge`, `scale`, `battery`, `wifi`,
-  `signal`, `clock`, `led`, `message_box`, `spinner`, `roller`, `chart`, `tile_view`
+  `signal`, `clock`, `led`, `message_box`, `spinbox`, `spinner`, `roller`, `chart`, `tile_view`
   and an on-screen `keyboard` that types into `text_input` by touch, on
   rectangular and round screens. See the [widget gallery](#widget-gallery).
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
@@ -560,6 +560,30 @@ stack![
 ```
 
 ![message box](tests/snapshots/extra_message_box.png)
+
+#### Spinbox
+
+A number between a minus and a plus button: tap to step down or up, hold to
+repeat (after 400 ms, every 100 ms). The application keeps the value and
+gets each new one, clamped to the range or wrapped around it with `wrap`;
+a button that cannot go further is disabled. The value is written with the
+decimals of the step, or as `format` says.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::spinbox;
+
+column![
+    spinbox(16.0..=30.0, 21.5, Message::Level).step(0.5),
+    // The minutes of a timer go round.
+    spinbox(0..=59, 59, Message::Hour).wrap(true).text_size(20),
+    // At the end of the range, the plus button is disabled.
+    spinbox(0..=12, 12, Message::Hour).width(Length::Fill),
+]
+.spacing(8)
+.padding(8)
+```
+
+![spinbox](tests/snapshots/extra_spinbox.png)
 
 #### Spinner
 

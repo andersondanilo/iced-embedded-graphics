@@ -489,6 +489,26 @@ fn message_box() {
     );
 }
 
+fn toasts<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: toast
+    use iced_embedded_graphics::core::time::Duration;
+    use iced_embedded_graphics::extra_widgets::toast;
+
+    stack![
+        center(text("Editor")),
+        toast("Settings saved")
+            .duration(Duration::from_secs(2))
+            .on_timeout(Message::Cancel),
+    ]
+    // end
+    .into()
+}
+
+#[test]
+fn toast() {
+    assert_snapshot("extra_toast", &render(toasts(), &Theme::Dark, 200, 140));
+}
+
 fn spinboxes<'a>() -> Element<'a, Message, Theme, R> {
     // gallery: spinbox
     use iced_embedded_graphics::extra_widgets::spinbox;

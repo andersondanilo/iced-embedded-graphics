@@ -11,7 +11,7 @@
 //!   feature.
 //! - [`bar`](mod@bar), [`button_matrix`](mod@button_matrix),
 //!   [`calendar`](mod@calendar), [`list`](mod@list),
-//!   [`message_box`](mod@message_box),
+//!   [`message_box`](mod@message_box), [`toast`](mod@toast),
 //!   [`roller`](mod@roller), [`scale`](mod@scale), [`spinbox`](mod@spinbox) and the on-screen
 //!   [`keyboard`](mod@keyboard) only draw quads and text: they work with any
 //!   iced (text) renderer.
@@ -33,6 +33,7 @@ mod shape;
 pub mod spinbox;
 pub mod spinner;
 pub mod tile_view;
+pub mod toast;
 
 pub use shape::{Cap, Path, Renderer};
 
@@ -53,6 +54,7 @@ pub use scale::{Scale, scale};
 pub use spinbox::{Spinbox, spinbox};
 pub use spinner::{Spinner, spinner};
 pub use tile_view::{TileView, tile_view};
+pub use toast::{Toast, toast};
 
 /// Converts a value computed in `f64` to the value type of a widget:
 /// exactly for floats, rounded to the nearest for integers (a plain

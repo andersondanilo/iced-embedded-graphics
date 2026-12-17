@@ -25,7 +25,7 @@ with any `embedded-graphics` `DrawTarget`.
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
   `arc`, `bar`, `button_matrix`, `calendar`, `gauge`, `scale`, `battery`, `wifi`,
-  `signal`, `clock`, `led`, `list`, `message_box`, `spinbox`, `spinner`, `roller`, `chart`, `tile_view`
+  `signal`, `clock`, `led`, `list`, `message_box`, `toast`, `spinbox`, `spinner`, `roller`, `chart`, `tile_view`
   and an on-screen `keyboard` that types into `text_input` by touch, on
   rectangular and round screens. See the [widget gallery](#widget-gallery).
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
@@ -628,6 +628,29 @@ stack![
 ```
 
 ![message box](tests/snapshots/extra_message_box.png)
+
+#### Toast
+
+A short notification over the screen that goes away by itself. Put it in a
+`stack` on top of the screen while it is shown. Unlike the message box it is
+not modal: touches outside the toast reach what is behind it. It counts its
+time from the redraw events, sends `on_timeout` when the time is over or
+when it is tapped, and the application then drops it from the view. It can
+be at the top or the bottom, and showing another text restarts the time.
+
+```rust,ignore
+use iced_embedded_graphics::core::time::Duration;
+use iced_embedded_graphics::extra_widgets::toast;
+
+stack![
+    center(text("Editor")),
+    toast("Settings saved")
+        .duration(Duration::from_secs(2))
+        .on_timeout(Message::Cancel),
+]
+```
+
+![toast](tests/snapshots/extra_toast.png)
 
 #### Spinbox
 

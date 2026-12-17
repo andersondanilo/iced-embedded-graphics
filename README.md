@@ -24,10 +24,11 @@ with any `embedded-graphics` `DrawTarget`.
 - **Touch input**: `TouchTracker` turns polled touch controller samples
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
-  `arc`, `bar`, `button_matrix`, `calendar`, `gauge`, `scale`, `battery`, `wifi`,
-  `signal`, `clock`, `led`, `list`, `message_box`, `toast`, `spinbox`, `spinner`, `roller`, `chart`, `tile_view`
-  and an on-screen `keyboard` that types into `text_input` by touch, on
-  rectangular and round screens. See the [widget gallery](#widget-gallery).
+  `arc`, `bar`, `button_matrix`, `calendar`, `gauge`, `scale`, `battery`,
+  `wifi`, `signal`, `clock`, `led`, `list`, `message_box`, `toast`,
+  `spinbox`, `spinner`, `roller`, `chart`, `tile_view`, `tab_view` and an
+  on-screen `keyboard` that types into `text_input` by touch, on rectangular
+  and round screens. See the [widget gallery](#widget-gallery).
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
   `Rgb888` (`Rgb565`, `Rgb888`, `Gray8`, `BinaryColor`...), with alpha
   blending in the strip buffer.
@@ -756,6 +757,25 @@ tile_view(0, Message::Room)
 ```
 
 ![tile view](tests/snapshots/extra_tile_view.png)
+
+#### Tab view
+
+A bar of tabs with a page under each: tap a tab, or swipe the page, to
+change page. The application keeps the current tab and gets the new one.
+The pages are those of a tile view, without the dots, so a drag on a page
+that uses it (an arc, a roller...) moves that, not the pages. The bar can be
+under the pages, and `swipe(false)` changes page with the tabs only.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::tab_view;
+
+tab_view(1, Message::Room)
+    .push("Home", center(text("Home")))
+    .push("Lights", center(text("Lights")))
+    .push("Climate", center(text("Climate")))
+```
+
+![tab view](tests/snapshots/extra_tab_view.png)
 
 #### Chart
 

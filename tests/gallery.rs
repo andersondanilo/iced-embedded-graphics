@@ -646,6 +646,26 @@ fn tile_view() {
     );
 }
 
+fn tab_views<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: tab view
+    use iced_embedded_graphics::extra_widgets::tab_view;
+
+    tab_view(1, Message::Room)
+        .push("Home", center(text("Home")))
+        .push("Lights", center(text("Lights")))
+        .push("Climate", center(text("Climate")))
+        // end
+        .into()
+}
+
+#[test]
+fn tab_view() {
+    assert_snapshot(
+        "extra_tab_view",
+        &render(tab_views(), &Theme::Dark, 200, 110),
+    );
+}
+
 fn charts<'a>() -> Element<'a, Message, Theme, R> {
     // gallery: chart
     use iced_embedded_graphics::extra_widgets::chart;

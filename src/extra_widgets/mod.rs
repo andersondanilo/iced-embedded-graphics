@@ -4,7 +4,8 @@
 //! - [`arc`](mod@arc), [`clock`](mod@clock), [`gauge`](mod@gauge),
 //!   [`led`](mod@led),
 //!   [`spinner`](mod@spinner), [`chart`](mod@chart),
-//!   [`tile_view`](mod@tile_view) and the status icons of
+//!   [`tile_view`](mod@tile_view), [`tab_view`](mod@tab_view) and the status
+//!   icons of
 //!   [`indicator`](mod@indicator) draw filled shapes:
 //!   they work with any renderer that implements [`Renderer`], like the
 //!   crate's [`Renderer`](crate::Renderer), and do not need the `canvas`
@@ -32,6 +33,7 @@ pub mod scale;
 mod shape;
 pub mod spinbox;
 pub mod spinner;
+pub mod tab_view;
 pub mod tile_view;
 pub mod toast;
 
@@ -53,6 +55,7 @@ pub use roller::{Roller, roller};
 pub use scale::{Scale, scale};
 pub use spinbox::{Spinbox, spinbox};
 pub use spinner::{Spinner, spinner};
+pub use tab_view::{TabView, tab_view};
 pub use tile_view::{TileView, tile_view};
 pub use toast::{Toast, toast};
 

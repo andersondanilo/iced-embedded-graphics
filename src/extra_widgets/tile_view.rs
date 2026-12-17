@@ -75,6 +75,7 @@ where
     current: usize,
     on_change: Box<dyn Fn(usize) -> Message + 'a>,
     indicator: bool,
+    swipe: bool,
     width: Length,
     height: Length,
     class: Theme::Class<'a>,
@@ -95,6 +96,7 @@ where
             current,
             on_change: Box::new(on_change),
             indicator: true,
+            swipe: true,
             width: Length::Fill,
             height: Length::Fill,
             class: Theme::default(),
@@ -122,6 +124,14 @@ where
     /// Sets whether the dots at the bottom are shown (they are by default).
     pub fn indicator(mut self, indicator: bool) -> Self {
         self.indicator = indicator;
+        self
+    }
+
+    /// Sets whether a finger swipes the pages (it does by default). Without
+    /// it, the pages only change when the application changes the current
+    /// one, as in a [`tab_view`](mod@super::tab_view).
+    pub fn swipe(mut self, swipe: bool) -> Self {
+        self.swipe = swipe;
         self
     }
 
@@ -355,7 +365,11 @@ where
         match pointer(event, cursor) {
             Some(Pointer::Pressed(point)) if bounds.contains(point) => {
                 let state = tree.state.downcast_mut::<State>();
-                state.press = Some(Press { origin: point });
+
+                if self.swipe {
+                    state.press = Some(Press { origin: point });
+                }
+
                 state.settle = None;
             }
             Some(Pointer::Moved(point)) if state.swipe.is_some() => {

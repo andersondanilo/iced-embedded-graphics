@@ -641,24 +641,40 @@ fn compact(code: &str) -> String {
     code.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
-/// The code blocks of the README's widget gallery.
-fn readme_gallery_blocks() -> Vec<String> {
+/// The heading and the code of each block of the README's widget gallery.
+fn readme_gallery_blocks() -> Vec<(String, String)> {
     let readme = include_str!("../README.md");
     let start = readme
         .find("\n## Widget gallery\n")
         .expect("the README has a widget gallery");
     let gallery = &readme[start + 1..];
     let end = gallery[3..].find("\n## ").map_or(gallery.len(), |i| i + 3);
+    let gallery = &gallery[..end];
 
-    gallery[..end]
-        .split("```rust,ignore\n")
-        .skip(1)
-        .map(|block| block.split("```").next().unwrap().to_string())
-        .collect()
+    let mut blocks = Vec::new();
+    let mut heading = String::new();
+    let mut code: Option<String> = None;
+
+    for line in gallery.lines() {
+        if let Some(open) = code.as_mut() {
+            if line.starts_with("```") {
+                blocks.push((heading.clone(), code.take().unwrap()));
+            } else {
+                open.push_str(line);
+                open.push('\n');
+            }
+        } else if line.starts_with("```rust,ignore") {
+            code = Some(String::new());
+        } else if line.starts_with("### ") || line.starts_with("#### ") {
+            heading = line.trim_start_matches('#').trim().to_lowercase();
+        }
+    }
+
+    blocks
 }
 
-/// The code of each scene of this file, between its markers.
-fn scene_code() -> Vec<String> {
+/// The name and the code of each scene of this file, between its markers.
+fn scene_code() -> Vec<(String, String)> {
     let source = include_str!("gallery.rs");
     let marker = concat!("// gallery", ":");
 
@@ -666,8 +682,9 @@ fn scene_code() -> Vec<String> {
         .split(marker)
         .skip(1)
         .map(|part| {
-            let part = &part[part.find('\n').unwrap() + 1..];
-            part[..part.find(concat!("// ", "end")).unwrap()].to_string()
+            let (name, part) = part.split_once('\n').unwrap();
+            let code = &part[..part.find(concat!("// ", "end")).unwrap()];
+            (name.trim().to_lowercase(), code.to_string())
         })
         .collect()
 }
@@ -683,7 +700,12 @@ fn readme_shows_the_code_of_the_scenes() {
         "every scene has a code block in the README gallery, and only them"
     );
 
-    for (block, scene) in blocks.iter().zip(&scenes) {
+    for ((heading, block), (name, scene)) in blocks.iter().zip(&scenes) {
+        assert!(
+            heading.contains(name.as_str()),
+            "the README shows the code of the scene \"{name}\" under the \
+             heading \"{heading}\""
+        );
         assert_eq!(
             compact(block),
             compact(scene),

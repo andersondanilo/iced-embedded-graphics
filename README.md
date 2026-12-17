@@ -24,8 +24,8 @@ with any `embedded-graphics` `DrawTarget`.
 - **Touch input**: `TouchTracker` turns polled touch controller samples
   (CST816, FT6236, XPT2046...) into iced touch events.
 - **Extra widgets** inspired by [LVGL](https://lvgl.io/docs/open/widgets):
-  `arc`, `bar`, `button_matrix`, `gauge`, `led`, `message_box`, `spinner`,
-  `roller`, `chart`, `tile_view` and an on-screen
+  `arc`, `bar`, `button_matrix`, `gauge`, `scale`, `led`, `message_box`,
+  `spinner`, `roller`, `chart`, `tile_view` and an on-screen
   `keyboard` that types into `text_input` by touch, on rectangular and round
   screens. See the [widget gallery](#widget-gallery).
 - **Any pixel format**: `Renderer<C>` for any color that converts to/from
@@ -403,6 +403,41 @@ row![
 ```
 
 ![gauge](tests/snapshots/extra_gauge.png)
+
+#### Scale
+
+A straight ruler with major and minor ticks, labels and colored sections,
+horizontal or vertical: the straight sibling of the gauge, to put next to a
+bar or a chart. `mirrored` moves the ticks and labels to the other side of
+the line, and `format` writes the labels.
+
+```rust,ignore
+use iced_embedded_graphics::extra_widgets::{bar, scale};
+
+row![
+    column![
+        // Above the line, with labels of its own.
+        scale(-20..=40)
+            .ticks(3, 4)
+            .format(|celsius| format!("{celsius:.0}°"))
+            .mirrored(),
+        bar(0.0..=100.0, 70.0),
+        scale(0.0..=100.0).ticks(5, 1).section(80.0..=100.0, RED),
+    ]
+    .spacing(4)
+    .width(Length::Fill),
+    row![
+        scale(0.0..=1.0).vertical().length(100).ticks(4, 1),
+        bar(0.0..=1.0, 0.6).vertical().length(100),
+    ]
+    .spacing(4),
+]
+.spacing(16)
+.padding(8)
+.align_y(alignment::Vertical::Center)
+```
+
+![scale](tests/snapshots/extra_scale.png)
 
 #### LED
 

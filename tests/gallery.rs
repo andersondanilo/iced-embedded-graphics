@@ -271,6 +271,40 @@ fn gauge() {
     assert_snapshot("extra_gauge", &render(gauges(), &Theme::Dark, 250, 200));
 }
 
+fn scales<'a>() -> Element<'a, Message, Theme, R> {
+    // gallery: scale
+    use iced_embedded_graphics::extra_widgets::{bar, scale};
+
+    row![
+        column![
+            // Above the line, with labels of its own.
+            scale(-20..=40)
+                .ticks(3, 4)
+                .format(|celsius| format!("{celsius:.0}°"))
+                .mirrored(),
+            bar(0.0..=100.0, 70.0),
+            scale(0.0..=100.0).ticks(5, 1).section(80.0..=100.0, RED),
+        ]
+        .spacing(4)
+        .width(Length::Fill),
+        row![
+            scale(0.0..=1.0).vertical().length(100).ticks(4, 1),
+            bar(0.0..=1.0, 0.6).vertical().length(100),
+        ]
+        .spacing(4),
+    ]
+    .spacing(16)
+    .padding(8)
+    .align_y(alignment::Vertical::Center)
+    // end
+    .into()
+}
+
+#[test]
+fn scale() {
+    assert_snapshot("extra_scale", &render(scales(), &Theme::Dark, 250, 130));
+}
+
 fn leds<'a>() -> Element<'a, Message, Theme, R> {
     // gallery: led
     use iced_embedded_graphics::extra_widgets::led;

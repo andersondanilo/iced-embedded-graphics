@@ -878,7 +878,7 @@ list of buttons scrolls from anywhere. See ADRs 0018 to 0020.
 cargo run -p simulator              # 320×240 SDL desktop demo (needs SDL2)
 cargo run -p simulator --bin round  # round 240×240 thermostat (room temperature ticks every second)
 cargo run -p simulator --bin round -- --app wifi  # round on-screen keyboard, focus and connection tasks
-cargo run -p simulator --bin round -- --app extra-widgets  # arc, gauge, LEDs, roller, spinner and chart
+cargo run -p simulator --bin round -- --app extra-widgets  # arc, gauge, roller, chart, clock, list, spinbox, toast, calendar...
 cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 ```
 

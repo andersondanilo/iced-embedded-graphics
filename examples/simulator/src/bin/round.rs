@@ -4,7 +4,7 @@
 //! ```sh
 //! cargo run -p simulator --bin round                # the thermostat
 //! cargo run -p simulator --bin round -- --app wifi  # the on-screen keyboard
-//! cargo run -p simulator --bin round -- --app extra-widgets  # arc, gauge...
+//! cargo run -p simulator --bin round -- --app extra-widgets  # arc, gauge, clock, list, calendar...
 //! cargo run -p simulator --bin round -- --scale 1   # real size
 //! ```
 //!

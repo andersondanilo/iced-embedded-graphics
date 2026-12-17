@@ -6,7 +6,8 @@
 //!   along the rim, buttons and a toggler.
 //! - [`wifi::WifiSetup`]: two text inputs typed with the on-screen keyboard.
 //! - [`extra_widgets::ExtraWidgets`]: a tour of the arc, gauge, LED,
-//!   spinner, roller and chart.
+//!   spinner, roller, chart, clock, status icons, list, spinbox, toast and
+//!   calendar.
 #![no_std]
 
 extern crate alloc;

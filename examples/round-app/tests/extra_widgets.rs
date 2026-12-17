@@ -9,6 +9,7 @@ use embedded_graphics_simulator::{OutputSettingsBuilder, SimulatorDisplay};
 use iced_embedded_graphics::TouchTracker;
 use iced_embedded_graphics::core::time::{Duration, Instant};
 use iced_embedded_graphics::core::{Point as IPoint, Size as ISize, clipboard};
+use iced_embedded_graphics::extra_widgets::calendar::Date;
 use iced_embedded_graphics::runtime::{Instance, Program};
 use round_app::extra_widgets::{ExtraWidgets, Message, Page};
 use round_app::{R, SIZE};
@@ -208,10 +209,65 @@ fn turn_the_pages_and_roll_the_roller() {
     assert_eq!(h.program().history.len(), 6);
     h.save("extra_history");
 
+    h.swipe(NEXT);
+    assert_eq!(h.program().page, Page::Clock);
+
+    // The clock follows the ticks, and the icons the level.
+    let before = h.program().seconds;
+    let _ = h
+        .instance
+        .program_mut()
+        .update(Message::Tick(Instant::ZERO));
+    let _ = h.frame();
+    assert_eq!(h.program().seconds, before + 1);
+    h.save("extra_clock");
+
+    h.swipe(NEXT);
+    assert_eq!(h.program().page, Page::Settings);
+    h.save("extra_settings");
+
+    // Tap the Sound row: it switches on and a toast shows.
+    h.tap((120.0, 118.0));
+    assert!(h.program().sound);
+    assert!(h.program().saved);
+    h.save("extra_settings_toast");
+    assert_eq!(h.program().page, Page::Settings, "a tap does not swipe");
+
+    // The spinbox steps the brightness by 10.
+    h.tap((180.0, 177.0));
+    assert_eq!(h.program().brightness, 80);
+    h.tap((59.0, 177.0));
+    h.tap((59.0, 177.0));
+    assert_eq!(h.program().brightness, 60);
+
+    // The toast goes away after its 2 seconds.
+    h.now += Duration::from_millis(2500);
+    let _ = h.frame();
+    let _ = h.frame();
+    assert!(!h.program().saved);
+
+    h.swipe(NEXT);
+    assert_eq!(h.program().page, Page::Calendar);
+    h.save("extra_calendar");
+
+    // Tap the 17th, then go back a month.
+    h.tap((120.0, 130.0));
+    assert_eq!(
+        h.program().picked,
+        Some(Date {
+            year: 2026,
+            month: 12,
+            day: 17
+        })
+    );
+    h.tap((46.0, 47.0));
+    assert_eq!((h.program().year, h.program().month), (2026, 11));
+    h.save("extra_calendar_november");
+
     // There is no page after the last one.
     h.swipe(NEXT);
-    assert_eq!(h.program().page, Page::History);
+    assert_eq!(h.program().page, Page::Calendar);
 
     h.swipe(-NEXT);
-    assert_eq!(h.program().page, Page::Mode);
+    assert_eq!(h.program().page, Page::Settings);
 }

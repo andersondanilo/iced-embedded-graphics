@@ -129,6 +129,21 @@ pub(crate) fn unit_to_u8(value: f32) -> u8 {
     }
 }
 
+/// Rounds a Q16 `value` to the nearest multiple of `2^-shift` (halves away
+/// from zero) and returns it in those units, clamped to ±2²⁰: what
+/// [`round_scaled`] returns for [`from_q16`] of the value.
+pub(crate) fn q16_round(value: i32, shift: u32) -> i32 {
+    let right = 16 - shift;
+    let magnitude =
+        (((value.unsigned_abs() >> (right - 1)) + 1) >> 1).min(1 << 20);
+
+    if value < 0 {
+        -(magnitude as i32)
+    } else {
+        magnitude as i32
+    }
+}
+
 /// `value · 2⁻¹⁶` as an `f32`.
 pub(crate) fn from_q16(value: i32) -> f32 {
     scale_down(value, 16)
@@ -206,6 +221,25 @@ mod tests {
         let (sin, cos) = sin_cos_q30(turns(angle) as u32);
 
         (from_q30(sin), from_q30(cos))
+    }
+
+    #[test]
+    fn q16_round_matches_round_scaled() {
+        // Up to 256 px a Q16 value is exact as an `f32`.
+        for value in (-(1 << 24)..(1 << 24)).step_by(977) {
+            for shift in [0, 4, 8] {
+                assert_eq!(
+                    q16_round(value, shift),
+                    round_scaled(from_q16(value), shift),
+                    "{value} >> {shift}"
+                );
+            }
+        }
+
+        // The ends of the range: 32768 px.
+        assert_eq!(q16_round(i32::MAX, 4), 1 << 19);
+        assert_eq!(q16_round(i32::MIN, 4), -(1 << 19));
+        assert_eq!(q16_round(i32::MAX, 8), 1 << 20);
     }
 
     #[test]

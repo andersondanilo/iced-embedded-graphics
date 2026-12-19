@@ -2,6 +2,7 @@
 use crate::color::{DisplayColor, Paint, opaque};
 use crate::convert::{self, intersect, is_empty};
 use crate::damage::{self, Piece, Pieces};
+use crate::fixed;
 use crate::gradient::{Dither, Ramp};
 use crate::primitive::{Item, Polygon, Primitive, Quad};
 use crate::raster::polygon;
@@ -404,6 +405,60 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             })
             .collect();
 
+        self.push_polygon(points, ends, even_odd, paint, clip);
+    }
+
+    /// Records a filled polygon (non-zero rule) whose vertices are in
+    /// logical coordinates in Q16, like the ones of the extra widgets'
+    /// paths. Without a transformation they stay integers all the way.
+    pub(crate) fn fill_polygon_q16(
+        &mut self,
+        vertices: &[[i32; 2]],
+        ends: Rc<[u32]>,
+        color: Color,
+    ) {
+        let transformation = self.transformation();
+
+        if !transformation.is_identity() {
+            return self.fill_polygon(
+                vertices
+                    .iter()
+                    .map(|&[x, y]| (fixed::from_q16(x), fixed::from_q16(y))),
+                ends,
+                false,
+                color,
+                None,
+            );
+        }
+
+        let Some(paint) = Paint::new(color) else {
+            return;
+        };
+
+        let shift = polygon::SHIFT as u32;
+        let points: Rc<[Point]> = vertices
+            .iter()
+            .map(|&[x, y]| {
+                Point::new(
+                    fixed::q16_round(x, shift),
+                    fixed::q16_round(y, shift),
+                )
+            })
+            .collect();
+
+        self.push_polygon(points, ends, false, paint, None);
+    }
+
+    /// Records a polygon whose vertices are already in the units of the
+    /// rasterizer.
+    fn push_polygon(
+        &mut self,
+        points: Rc<[Point]>,
+        ends: Rc<[u32]>,
+        even_odd: bool,
+        paint: Paint<C>,
+        clip: Option<Rectangle>,
+    ) {
         let Some(bounds) = polygon::bounds(&points) else {
             return;
         };
@@ -557,13 +612,28 @@ impl Transform {
         self.scale
     }
 
+    /// Whether coordinates are left as they are.
+    pub(crate) fn is_identity(self) -> bool {
+        self.identity
+    }
+
     /// Transforms a point.
     pub(crate) fn apply(self, x: f32, y: f32) -> (f32, f32) {
         if self.identity {
             (x, y)
         } else {
-            (x * self.scale + self.x, y * self.scale + self.y)
+            self.transformed(x, y)
         }
+    }
+
+    /// Scales and translates a point.
+    ///
+    /// Out of line on purpose: inlined, the compiler computes it for every
+    /// point and then picks a result, and each of these operations is a
+    /// software routine without an FPU.
+    #[inline(never)]
+    fn transformed(self, x: f32, y: f32) -> (f32, f32) {
+        (x * self.scale + self.x, y * self.scale + self.y)
     }
 
     /// Transforms a point.

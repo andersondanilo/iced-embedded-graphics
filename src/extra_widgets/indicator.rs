@@ -26,13 +26,14 @@
 //! # }
 //! # }
 //! ```
-use super::shape::{Cap, Path};
+use super::shape::{Cache, Cap, Path};
 
 use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
+use core::cell::RefCell;
 use iced_core::layout::{self, Limits, Node};
-use iced_core::widget::tree::Tree;
+use iced_core::widget::tree::{self, Tree};
 use iced_core::{
     Color, Degrees, Element, Layout, Length, Pixels, Point, Rectangle, Size,
     Widget, mouse, renderer,
@@ -114,6 +115,11 @@ where
     pub fn size(mut self, width: impl Into<Pixels>) -> Self {
         self.width = width.into().0.max(6.0);
         self
+    }
+
+    /// What the shapes depend on, besides the bounds and the style.
+    fn key(&self) -> [f32; 3] {
+        [self.level, f32::from(u8::from(self.charging)), self.low]
     }
 
     fn dimensions(&self) -> Size {
@@ -243,6 +249,11 @@ where
         self
     }
 
+    /// What the shapes depend on, besides the bounds and the style.
+    fn key(&self) -> [f32; 3] {
+        [f32::from(self.strength), f32::from(self.arcs), 0.0]
+    }
+
     fn dimensions(&self) -> Size {
         Size::new(self.width, libm::roundf(self.width * 0.75))
     }
@@ -328,6 +339,11 @@ where
         self
     }
 
+    /// What the shapes depend on, besides the bounds and the style.
+    fn key(&self) -> [f32; 3] {
+        [f32::from(self.strength), f32::from(self.bars), 0.0]
+    }
+
     fn dimensions(&self) -> Size {
         Size::new(self.width, libm::roundf(self.width * 0.8))
     }
@@ -377,6 +393,10 @@ where
     }
 }
 
+/// The state of an indicator: its shapes, and the bounds, the style and
+/// the values (see `key`) they were built for.
+type State = RefCell<Cache<(Rectangle, Style, [f32; 3]), Vec<(Path, Color)>>>;
+
 /// Implements what the three indicators have in common: styling, layout,
 /// drawing the shapes and conversion to an element.
 macro_rules! indicator {
@@ -407,6 +427,14 @@ macro_rules! indicator {
             Theme: Catalog,
             Renderer: super::Renderer,
         {
+            fn tag(&self) -> tree::Tag {
+                tree::Tag::of::<State>()
+            }
+
+            fn state(&self) -> tree::State {
+                tree::State::new(State::default())
+            }
+
             fn size(&self) -> Size<Length> {
                 let size = self.dimensions();
 
@@ -430,7 +458,7 @@ macro_rules! indicator {
 
             fn draw(
                 &self,
-                _tree: &Tree,
+                tree: &Tree,
                 renderer: &mut Renderer,
                 theme: &Theme,
                 _style: &renderer::Style,
@@ -439,10 +467,19 @@ macro_rules! indicator {
                 _viewport: &Rectangle,
             ) {
                 let style = theme.style(&self.class);
+                let bounds = layout.bounds();
 
-                for (path, color) in self.shapes(layout.bounds(), &style) {
+                // The shapes are only built again when what they show
+                // (or where, or in which colors) changes.
+                let mut shapes =
+                    tree.state.downcast_ref::<State>().borrow_mut();
+                let shapes = shapes.get((bounds, style, self.key()), || {
+                    self.shapes(bounds, &style)
+                });
+
+                for (path, color) in shapes {
                     if !path.is_empty() {
-                        renderer.fill_path(&path, color);
+                        renderer.fill_path(path, *color);
                     }
                 }
             }

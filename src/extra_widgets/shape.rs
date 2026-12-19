@@ -6,6 +6,7 @@ use crate::text::FontProvider;
 
 use alloc::rc::Rc;
 use alloc::vec::Vec;
+use core::cell::OnceCell;
 use core::f32::consts::TAU;
 use iced_core::{Color, Point, Radians, Vector};
 
@@ -27,13 +28,90 @@ impl<C: DisplayColor, F: FontProvider> Renderer for crate::Renderer<C, F> {
             return;
         }
 
-        self.fill_polygon(
-            path.points.iter().map(|p| (p.x, p.y)),
+        // The vertices are already fixed point: without a transformation
+        // (the usual case) they go to the display list as integers.
+        self.fill_polygon_q16(
+            &path.vertices,
             Rc::from(path.ends.as_slice()),
-            false,
             color,
-            None,
         );
+    }
+}
+
+/// What a widget built for its last frame, kept in its state with the
+/// parameters it was built from.
+///
+/// Most of what the extra widgets draw is the same from a frame to the next
+/// (the face, the ticks and the sections of a gauge, the ring of a
+/// spinner), and building a path costs a sine and a cosine per vertex. The
+/// value is only built again when the key is different.
+#[derive(Debug)]
+pub(crate) struct Cache<K, V> {
+    entry: Option<(K, V)>,
+}
+
+impl<K, V> Default for Cache<K, V> {
+    fn default() -> Self {
+        Self { entry: None }
+    }
+}
+
+impl<K: PartialEq, V> Cache<K, V> {
+    /// The value for `key`: the one of the last call if its key was the
+    /// same, or a new one from `build`.
+    pub(crate) fn get(&mut self, key: K, build: impl FnOnce() -> V) -> &V {
+        let entry = match self.entry.take() {
+            Some(entry) if entry.0 == key => entry,
+            _ => (key, build()),
+        };
+
+        &self.entry.insert(entry).1
+    }
+}
+
+/// The [`Path`] of the last arc a widget drew, kept in its state.
+///
+/// Building an arc takes a sine and a cosine per vertex. Most frames draw
+/// the same arcs as the one before (a track never changes, a value changes
+/// now and then), so they are only built again when their parameters are
+/// different.
+#[derive(Debug, Default)]
+pub(crate) struct ArcCache {
+    key: Option<[u32; 7]>,
+    path: Path,
+}
+
+impl ArcCache {
+    /// The path of [`Path::arc`] with these parameters.
+    pub(crate) fn arc(
+        &mut self,
+        center: Point,
+        radius: f32,
+        width: f32,
+        start: f32,
+        end: f32,
+        cap: Cap,
+    ) -> &Path {
+        let key = Some([
+            center.x.to_bits(),
+            center.y.to_bits(),
+            radius.to_bits(),
+            width.to_bits(),
+            start.to_bits(),
+            end.to_bits(),
+            cap as u32,
+        ]);
+
+        if self.key != key {
+            self.key = key;
+            // The buffers of the old path are used again.
+            self.path.vertices.clear();
+            self.path.ends.clear();
+            let _ = self.path.points.take();
+            self.path.push_arc(center, radius, width, start, end, cap);
+        }
+
+        &self.path
     }
 }
 
@@ -59,10 +137,20 @@ pub enum Cap {
 /// their exact ends. When the end of an arc moves, only the vertices next
 /// to it change, so damage tracking only resends the strips around it (ADR
 /// 0017, ADR 0024).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct Path {
-    points: Vec<Point>,
+    /// The vertices in Q16: arcs and circles are computed in fixed point,
+    /// and the renderer wants integers, so no float is involved in between.
+    vertices: Vec<[i32; 2]>,
     ends: Vec<u32>,
+    /// The vertices as points, made when [`Path::points`] asks for them.
+    points: OnceCell<Vec<Point>>,
+}
+
+impl PartialEq for Path {
+    fn eq(&self, other: &Self) -> bool {
+        self.vertices == other.vertices && self.ends == other.ends
+    }
 }
 
 impl Path {
@@ -117,7 +205,14 @@ impl Path {
 
     /// The vertices of every contour, one contour after the other.
     pub fn points(&self) -> &[Point] {
-        &self.points
+        self.points.get_or_init(|| {
+            self.vertices
+                .iter()
+                .map(|&[x, y]| {
+                    Point::new(fixed::from_q16(x), fixed::from_q16(y))
+                })
+                .collect()
+        })
     }
 
     /// The end index (exclusive) of each contour in [`points`](Self::points).
@@ -133,39 +228,61 @@ impl Path {
     /// Adds a closed polygon through `points`. Polygons with less than three
     /// points are ignored.
     pub fn push_polygon(&mut self, points: impl IntoIterator<Item = Point>) {
-        let start = self.points.len();
-        self.points.extend(points);
+        let start = self.vertices.len();
+        let _ = self.points.take();
 
-        let contour = &mut self.points[start..];
+        // Twice the signed area, summed while the points go by.
+        let mut area = 0.0;
+        let mut ends: Option<(Point, Point)> = None;
 
-        if contour.len() < 3 {
-            self.points.truncate(start);
-            return;
+        for point in points {
+            ends = Some(match ends {
+                Some((first, previous)) => {
+                    area += previous.x * point.y - point.x * previous.y;
+                    (first, point)
+                }
+                None => (point, point),
+            });
+
+            self.vertices
+                .push([fixed::to_q16(point.x), fixed::to_q16(point.y)]);
         }
+
+        let contour = &mut self.vertices[start..];
+
+        let Some((first, last)) = ends.filter(|_| contour.len() >= 3) else {
+            self.vertices.truncate(start);
+            return;
+        };
+
+        area += last.x * first.y - first.x * last.y;
 
         // Turn every contour the same way (positive area with y down:
         // clockwise on screen) so that overlaps fill once.
-        if signed_area(contour) < 0.0 {
+        if area < 0.0 {
             contour.reverse();
         }
 
-        self.ends.push(self.points.len() as u32);
+        self.ends.push(self.vertices.len() as u32);
     }
 
     /// Adds a closed polygon whose `points` already turn clockwise on
     /// screen, like the ones made of growing angles.
-    fn push_clockwise(&mut self, points: impl IntoIterator<Item = Point>) {
-        let start = self.points.len();
-        self.points.extend(points);
+    fn push_clockwise(&mut self, vertices: impl IntoIterator<Item = Origin>) {
+        let start = self.vertices.len();
+        let _ = self.points.take();
 
-        if self.points.len() - start < 3 {
-            self.points.truncate(start);
+        self.vertices
+            .extend(vertices.into_iter().map(|vertex| [vertex.x, vertex.y]));
+
+        if self.vertices.len() - start < 3 {
+            self.vertices.truncate(start);
             return;
         }
 
-        debug_assert!(signed_area(&self.points[start..]) >= 0.0);
+        debug_assert!(signed_area(&self.vertices[start..]) >= 0);
 
-        self.ends.push(self.points.len() as u32);
+        self.ends.push(self.vertices.len() as u32);
     }
 
     /// Adds a circle.
@@ -182,8 +299,9 @@ impl Path {
         let step = fixed::TURN / n;
         let radius = fixed::to_q16(radius);
 
+        self.vertices.reserve(n as usize);
         self.push_clockwise(
-            (0..n).map(|k| origin.along(radius, Direction::of_turns(k * step))),
+            (0..n).map(|k| origin.moved(radius, Direction::of_turns(k * step))),
         );
     }
 
@@ -227,19 +345,23 @@ impl Path {
         let step = fixed::TURN / i64::from(divisions(outer));
         // The direction of every angle, computed once for both sides of
         // the band (and for the caps).
-        let directions: Vec<Direction> =
-            grid(from, to, step).map(Direction::of_turns).collect();
+        let mut directions: Vec<Direction> =
+            Vec::with_capacity(((to - from) / step) as usize + 3);
+        directions.extend(grid(from, to, step).map(Direction::of_turns));
+
         let origin = Origin::new(center);
         let (outer, inner) = (fixed::to_q16(outer), fixed::to_q16(inner));
 
-        let band = directions.iter().map(|&d| origin.along(outer, d));
+        let band = directions.iter().map(|&d| origin.moved(outer, d));
+
+        self.vertices.reserve(2 * directions.len());
 
         if inner > 0 {
             self.push_clockwise(band.chain(
-                directions.iter().rev().map(|&d| origin.along(inner, d)),
+                directions.iter().rev().map(|&d| origin.moved(inner, d)),
             ));
         } else {
-            self.push_clockwise(band.chain(core::iter::once(center)));
+            self.push_clockwise(band.chain(core::iter::once(origin)));
         }
 
         if cap == Cap::Round && !full {
@@ -415,13 +537,18 @@ pub(crate) fn along(center: Point, radius: f32, direction: Direction) -> Point {
     Origin::new(center).along(fixed::to_q16(radius), direction)
 }
 
-/// Twice the signed area of a polygon (positive: clockwise on screen).
-fn signed_area(points: &[Point]) -> f32 {
-    let mut area = 0.0;
-    let mut previous = points[points.len() - 1];
+/// Twice the signed area of a polygon of Q16 vertices, in Q16 (positive:
+/// clockwise on screen). Only its sign is used, in checks.
+fn signed_area(vertices: &[[i32; 2]]) -> i64 {
+    // Q8 coordinates: the products fit an `i64` with room to add them.
+    let q8 = |[x, y]: [i32; 2]| (i64::from(x >> 8), i64::from(y >> 8));
+    let mut area = 0;
+    let mut previous = q8(vertices[vertices.len() - 1]);
 
-    for &p in points {
-        area += previous.x * p.y - p.x * previous.y;
+    for &vertex in vertices {
+        let p = q8(vertex);
+
+        area += previous.0 * p.1 - p.0 * previous.1;
         previous = p;
     }
 
@@ -438,7 +565,13 @@ mod tests {
     fn contour(path: &Path, i: usize) -> &[Point] {
         let start = if i == 0 { 0 } else { path.ends[i - 1] as usize };
 
-        &path.points[start..path.ends[i] as usize]
+        &path.points()[start..path.ends[i] as usize]
+    }
+
+    fn vertices(path: &Path, i: usize) -> &[[i32; 2]] {
+        let start = if i == 0 { 0 } else { path.ends[i - 1] as usize };
+
+        &path.vertices[start..path.ends[i] as usize]
     }
 
     #[test]
@@ -505,7 +638,7 @@ mod tests {
         assert_eq!(path.ends.len(), 5);
 
         for i in 0..path.ends.len() {
-            assert!(signed_area(contour(&path, i)) > 0.0, "contour {i}");
+            assert!(signed_area(vertices(&path, i)) > 0, "contour {i}");
         }
     }
 
@@ -514,7 +647,7 @@ mod tests {
         let ring = Path::arc(CENTER, 50.0, 8.0, 1.0, 1.0 + 7.0, Cap::Round);
 
         assert_eq!(ring.ends.len(), 1);
-        assert!(ring.points.iter().all(|p| {
+        assert!(ring.points().iter().all(|p| {
             let d = *p - CENTER;
             let r = libm::sqrtf(d.x * d.x + d.y * d.y);
             (45.9..=54.1).contains(&r)
@@ -549,6 +682,52 @@ mod tests {
     }
 
     #[test]
+    fn caches_build_once_per_key() {
+        let mut cache = Cache::default();
+        let mut builds = 0;
+        let mut get = |key: (f32, bool)| {
+            *cache.get(key, || {
+                builds += 1;
+                builds
+            })
+        };
+
+        assert_eq!(get((1.0, false)), 1);
+        assert_eq!(get((1.0, false)), 1);
+        assert_eq!(get((1.0, true)), 2);
+        // Only the last value is kept.
+        assert_eq!(get((1.0, false)), 3);
+    }
+
+    #[test]
+    fn cached_arcs_follow_their_parameters() {
+        let mut cache = ArcCache::default();
+        let arc = |end| Path::arc(CENTER, 100.0, 10.0, 2.0, end, Cap::Round);
+
+        assert_eq!(
+            cache.arc(CENTER, 100.0, 10.0, 2.0, 4.0, Cap::Round),
+            &arc(4.0)
+        );
+        // Asked for its points, like a custom renderer would.
+        let points = cache.path.points().len();
+        assert_eq!(points, arc(4.0).points().len());
+
+        // The same parameters: the same path, not built again.
+        let vertices = cache.path.vertices.as_ptr();
+        let _ = cache.arc(CENTER, 100.0, 10.0, 2.0, 4.0, Cap::Round);
+        assert_eq!(cache.path.vertices.as_ptr(), vertices);
+        assert!(cache.path.points.get().is_some());
+
+        // Other parameters: another path, and its own points.
+        assert_eq!(
+            cache.arc(CENTER, 100.0, 10.0, 2.0, 5.0, Cap::Round),
+            &arc(5.0)
+        );
+        assert_eq!(cache.path.points(), arc(5.0).points());
+        assert_ne!(cache.path.points().len(), points);
+    }
+
+    #[test]
     fn degenerate_shapes_are_skipped() {
         let mut path = Path::new();
         path.push_circle(CENTER, 0.0);
@@ -557,6 +736,7 @@ mod tests {
         path.push_polygon([CENTER, CENTER]);
 
         assert!(path.is_empty());
-        assert!(path.points.is_empty());
+        assert!(path.vertices.is_empty());
+        assert!(path.points().is_empty());
     }
 }

@@ -27,17 +27,18 @@
 //! # }
 //! # }
 //! ```
-use super::shape::{self, Cap, Path};
+use super::shape::{self, Cache, Cap, Path};
 
 use alloc::boxed::Box;
 use alloc::format;
+use core::cell::RefCell;
 use core::f32::consts::{FRAC_PI_2, TAU};
 use iced_core::layout::{self, Limits, Node};
 use iced_core::text::{self, LineHeight, Shaping, Wrapping};
-use iced_core::widget::tree::Tree;
+use iced_core::widget::tree::{self, Tree};
 use iced_core::{
-    Color, Element, Font, Layout, Length, Pixels, Rectangle, Size, Widget,
-    alignment, mouse, renderer,
+    Color, Element, Font, Layout, Length, Pixels, Point, Rectangle, Size,
+    Widget, alignment, mouse, renderer,
 };
 
 /// The length of the ticks of the hours.
@@ -162,6 +163,22 @@ where
     }
 }
 
+/// The parts of a [`Clock`] that do not move.
+#[derive(Debug)]
+struct Dial {
+    face: Path,
+    border: Path,
+    ticks: Path,
+    hub: Path,
+}
+
+/// The state of a [`Clock`]: its [`Dial`], and the center, the radius and
+/// whether it has ticks, which it was built for.
+#[derive(Debug, Default)]
+struct State {
+    dial: RefCell<Cache<(Point, f32, bool), Dial>>,
+}
+
 /// The angle of a position `turns` of the way around the face, in
 /// radians: 0 points right, so twelve o'clock is a quarter turn back.
 fn angle(turns: f32) -> f32 {
@@ -174,6 +191,14 @@ where
     Theme: Catalog,
     Renderer: super::Renderer + text::Renderer<Font = Font>,
 {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State::default())
+    }
+
     fn size(&self) -> Size<Length> {
         Size::new(self.width, self.height)
     }
@@ -189,7 +214,7 @@ where
 
     fn draw(
         &self,
-        _tree: &Tree,
+        tree: &Tree,
         renderer: &mut Renderer,
         theme: &Theme,
         _style: &renderer::Style,
@@ -203,32 +228,39 @@ where
         let radius = bounds.width.min(bounds.height) / 2.0;
         let rim = radius - 1.0;
 
-        if let Some(face) = style.face {
-            renderer.fill_path(&Path::circle(center, rim), face);
-        }
-
-        renderer.fill_path(
-            &Path::arc(center, rim - 0.5, 1.0, 0.0, TAU, Cap::Butt),
-            style.border,
-        );
-
-        if self.ticks {
+        // What does not move is built once.
+        let mut dial = tree.state.downcast_ref::<State>().dial.borrow_mut();
+        let dial = dial.get((center, radius, self.ticks), || {
             let mut ticks = Path::new();
 
-            for hour in 0..12 {
-                let quarter = hour % 3 == 0;
-                let direction = shape::direction(angle(hour as f32 / 12.0));
-                let length = if quarter { QUARTER } else { TICK };
+            if self.ticks {
+                for hour in 0..12 {
+                    let quarter = hour % 3 == 0;
+                    let direction = shape::direction(angle(hour as f32 / 12.0));
+                    let length = if quarter { QUARTER } else { TICK };
 
-                ticks.push_line(
-                    shape::along(center, rim - 2.0 - length, direction),
-                    shape::along(center, rim - 2.0, direction),
-                    if quarter { 2.0 } else { 1.0 },
-                );
+                    ticks.push_line(
+                        shape::along(center, rim - 2.0 - length, direction),
+                        shape::along(center, rim - 2.0, direction),
+                        if quarter { 2.0 } else { 1.0 },
+                    );
+                }
             }
 
-            renderer.fill_path(&ticks, style.ticks);
+            Dial {
+                face: Path::circle(center, rim),
+                border: Path::arc(center, rim - 0.5, 1.0, 0.0, TAU, Cap::Butt),
+                ticks,
+                hub: Path::circle(center, (rim / 18.0).max(2.5)),
+            }
+        });
+
+        if let Some(face) = style.face {
+            renderer.fill_path(&dial.face, face);
         }
+
+        renderer.fill_path(&dial.border, style.border);
+        renderer.fill_path(&dial.ticks, style.ticks);
 
         if self.numbers {
             let size =
@@ -282,7 +314,7 @@ where
         }
 
         renderer.fill_path(
-            &Path::circle(center, (rim / 18.0).max(2.5)),
+            &dial.hub,
             if second.is_some() {
                 style.second
             } else {

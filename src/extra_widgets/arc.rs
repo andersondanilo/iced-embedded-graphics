@@ -25,10 +25,11 @@
 //! # }
 //! # }
 //! ```
-use super::shape::{self, Cap, Path};
+use super::shape::{self, ArcCache, Cap, Path};
 use crate::pointer::{Pointer, pointer};
 
 use alloc::boxed::Box;
+use core::cell::RefCell;
 use core::f32::consts::TAU;
 use core::ops::RangeInclusive;
 use iced_core::layout::{self, Limits, Node};
@@ -327,11 +328,15 @@ pub(crate) fn position_at(
 }
 
 /// The state of an [`Arc`].
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Default)]
 struct State {
     dragging: bool,
     /// The last dragged position along the track.
     last: Option<f32>,
+    /// The paths of the last frame: the track is always the same, and the
+    /// indicator only changes with the value.
+    track: RefCell<ArcCache>,
+    indicator: RefCell<ArcCache>,
 }
 
 impl<T, Message, Theme, Renderer> Widget<Message, Theme, Renderer>
@@ -449,7 +454,8 @@ where
     ) {
         let bounds = layout.bounds();
         let (center, radius) = self.circle(bounds);
-        let dragging = tree.state.downcast_ref::<State>().dragging;
+        let state = tree.state.downcast_ref::<State>();
+        let dragging = state.dragging;
 
         let status = if self.on_change.is_none() {
             // A knob invites dragging: without `on_change`, it is disabled.
@@ -470,7 +476,7 @@ where
         let angle = |position: f32| self.start + self.sweep * position;
 
         renderer.fill_path(
-            &Path::arc(
+            state.track.borrow_mut().arc(
                 center,
                 radius,
                 self.thickness,
@@ -490,7 +496,7 @@ where
 
         if to > from {
             renderer.fill_path(
-                &Path::arc(
+                state.indicator.borrow_mut().arc(
                     center,
                     radius,
                     self.thickness,

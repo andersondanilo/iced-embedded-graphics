@@ -20,16 +20,17 @@
 //! # }
 //! # }
 //! ```
-use super::shape::{self, Cap, Path};
+use super::shape::{self, Cache, Cap, Path};
 
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::cell::RefCell;
 use core::f32::consts::TAU;
 use core::ops::RangeInclusive;
 use iced_core::layout::{self, Limits, Node};
 use iced_core::text::{self, LineHeight, Shaping, Wrapping};
-use iced_core::widget::tree::Tree;
+use iced_core::widget::tree::{self, Tree};
 use iced_core::{
     Color, Degrees, Element, Font, Layout, Length, Pixels, Point, Radians,
     Rectangle, Size, Vector, Widget, alignment, mouse, renderer,
@@ -216,6 +217,35 @@ where
     }
 }
 
+/// What the [`Dial`] of a [`Gauge`] is built from.
+#[derive(Debug, PartialEq)]
+struct Key {
+    center: Point,
+    side: f32,
+    start: f32,
+    sweep: f32,
+    major: u16,
+    minor: u16,
+    /// The angles of the ends of each section.
+    sections: Vec<[f32; 2]>,
+}
+
+/// The parts of a [`Gauge`] that do not move.
+#[derive(Debug)]
+struct Dial {
+    face: Path,
+    sections: Vec<Path>,
+    minor_ticks: Path,
+    ticks: Path,
+    hub: Path,
+}
+
+/// The state of a [`Gauge`].
+#[derive(Debug, Default)]
+struct State {
+    dial: RefCell<Cache<Key, Dial>>,
+}
+
 impl<T, Message, Theme, Renderer> Widget<Message, Theme, Renderer>
     for Gauge<'_, T, Theme>
 where
@@ -223,6 +253,14 @@ where
     Theme: Catalog,
     Renderer: super::Renderer + text::Renderer<Font = Font>,
 {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State::default())
+    }
+
     fn size(&self) -> Size<Length> {
         Size::new(self.width, self.height)
     }
@@ -238,7 +276,7 @@ where
 
     fn draw(
         &self,
-        _tree: &Tree,
+        tree: &Tree,
         renderer: &mut Renderer,
         theme: &Theme,
         _style: &renderer::Style,
@@ -250,48 +288,79 @@ where
         let style = theme.style(&self.class);
         let center = bounds.center();
         let side = bounds.width.min(bounds.height);
-
-        if let Some(face) = style.face {
-            renderer.fill_path(&Path::circle(center, side / 2.0), face);
-        }
-
         let rim = side / 2.0 - 2.0;
 
-        for (range, color) in &self.sections {
-            renderer.fill_path(
-                &Path::arc(
-                    center,
-                    rim - SECTION / 2.0,
-                    SECTION,
-                    self.angle(*range.start()),
-                    self.angle(*range.end()),
-                    Cap::Butt,
-                ),
-                *color,
-            );
+        // What does not move is built once: the face, the sections and
+        // the ticks only depend on where the gauge is and on its scale.
+        let key = Key {
+            center,
+            side,
+            start: self.start,
+            sweep: self.sweep,
+            major: self.major,
+            minor: self.minor,
+            sections: self
+                .sections
+                .iter()
+                .map(|(range, _)| {
+                    [self.angle(*range.start()), self.angle(*range.end())]
+                })
+                .collect(),
+        };
+
+        let mut dial = tree.state.downcast_ref::<State>().dial.borrow_mut();
+        let dial = dial.get(key, || {
+            let mut ticks = Path::new();
+            let mut minor_ticks = Path::new();
+            let count = u32::from(self.major) * (u32::from(self.minor) + 1);
+
+            for i in 0..=count {
+                let angle = self.start + self.sweep * i as f32 / count as f32;
+                let major = i % (u32::from(self.minor) + 1) == 0;
+                let length = if major { MAJOR } else { MINOR };
+                let path = if major { &mut ticks } else { &mut minor_ticks };
+
+                let direction = shape::direction(angle);
+
+                path.push_line(
+                    shape::along(center, rim - length, direction),
+                    shape::along(center, rim, direction),
+                    if major { 2.0 } else { 1.0 },
+                );
+            }
+
+            Dial {
+                face: Path::circle(center, side / 2.0),
+                sections: self
+                    .sections
+                    .iter()
+                    .map(|(range, _)| {
+                        Path::arc(
+                            center,
+                            rim - SECTION / 2.0,
+                            SECTION,
+                            self.angle(*range.start()),
+                            self.angle(*range.end()),
+                            Cap::Butt,
+                        )
+                    })
+                    .collect(),
+                minor_ticks,
+                ticks,
+                hub: Path::circle(center, (rim * 0.06).max(4.0)),
+            }
+        });
+
+        if let Some(face) = style.face {
+            renderer.fill_path(&dial.face, face);
         }
 
-        let mut ticks = Path::new();
-        let mut minor_ticks = Path::new();
-        let count = u32::from(self.major) * (u32::from(self.minor) + 1);
-
-        for i in 0..=count {
-            let angle = self.start + self.sweep * i as f32 / count as f32;
-            let major = i % (u32::from(self.minor) + 1) == 0;
-            let length = if major { MAJOR } else { MINOR };
-            let path = if major { &mut ticks } else { &mut minor_ticks };
-
-            let direction = shape::direction(angle);
-
-            path.push_line(
-                shape::along(center, rim - length, direction),
-                shape::along(center, rim, direction),
-                if major { 2.0 } else { 1.0 },
-            );
+        for (path, (_, color)) in dial.sections.iter().zip(&self.sections) {
+            renderer.fill_path(path, *color);
         }
 
-        renderer.fill_path(&minor_ticks, style.minor_ticks);
-        renderer.fill_path(&ticks, style.ticks);
+        renderer.fill_path(&dial.minor_ticks, style.minor_ticks);
+        renderer.fill_path(&dial.ticks, style.ticks);
 
         if self.labels {
             let size = self.label_size.unwrap_or_else(|| {
@@ -345,10 +414,7 @@ where
                 &Path::polygon([tail_left, tip_left, tip_right, tail_right]),
                 style.needle,
             );
-            renderer.fill_path(
-                &Path::circle(center, (rim * 0.06).max(4.0)),
-                style.needle,
-            );
+            renderer.fill_path(&dial.hub, style.needle);
         }
     }
 }

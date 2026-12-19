@@ -20,14 +20,16 @@
 //! # }
 //! # }
 //! ```
-use super::shape::Path;
+use super::shape::{Cache, Path};
 
 use alloc::boxed::Box;
+use alloc::vec::Vec;
+use core::cell::RefCell;
 use iced_core::layout::{self, Limits, Node};
-use iced_core::widget::tree::Tree;
+use iced_core::widget::tree::{self, Tree};
 use iced_core::{
-    Color, Element, Layout, Length, Pixels, Rectangle, Size, Widget, mouse,
-    renderer,
+    Color, Element, Layout, Length, Pixels, Point, Rectangle, Size, Widget,
+    mouse, renderer,
 };
 
 /// The glow is drawn as this many circles of falling opacity.
@@ -139,6 +141,14 @@ where
     Theme: Catalog,
     Renderer: super::Renderer,
 {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State::default())
+    }
+
     fn size(&self) -> Size<Length> {
         Size::new(Length::Fixed(self.size), Length::Fixed(self.size))
     }
@@ -154,7 +164,7 @@ where
 
     fn draw(
         &self,
-        _tree: &Tree,
+        tree: &Tree,
         renderer: &mut Renderer,
         theme: &Theme,
         _style: &renderer::Style,
@@ -168,25 +178,42 @@ where
         let outer = bounds.width.min(bounds.height) / 2.0;
         let radius = outer * 0.7;
 
-        if self.brightness > 0.0 {
+        // The circles only depend on where the LED is: the glow rings from
+        // the outside in, then the LED itself.
+        let mut circles = tree.state.downcast_ref::<State>().borrow_mut();
+        let circles = circles.get((center, outer), || {
             let glow = outer - radius;
 
-            for ring in (1..=GLOW_RINGS).rev() {
-                let r = radius + glow * f32::from(ring) / f32::from(GLOW_RINGS);
+            (1..=GLOW_RINGS)
+                .rev()
+                .map(|ring| {
+                    radius + glow * f32::from(ring) / f32::from(GLOW_RINGS)
+                })
+                .chain([radius])
+                .map(|r| Path::circle(center, r))
+                .collect()
+        });
 
+        let Some((led, rings)) = circles.split_last() else {
+            return;
+        };
+
+        if self.brightness > 0.0 {
+            for ring in rings {
                 renderer.fill_path(
-                    &Path::circle(center, r),
+                    ring,
                     color.scale_alpha(GLOW_ALPHA * self.brightness),
                 );
             }
         }
 
-        renderer.fill_path(
-            &Path::circle(center, radius),
-            shade(color, self.brightness),
-        );
+        renderer.fill_path(led, shade(color, self.brightness));
     }
 }
+
+/// The state of an [`Led`]: its circles, and the center and the radius they
+/// were built for.
+type State = RefCell<Cache<(Point, f32), Vec<Path>>>;
 
 impl<'a, Message, Theme, Renderer> From<Led<'a, Theme>>
     for Element<'a, Message, Theme, Renderer>

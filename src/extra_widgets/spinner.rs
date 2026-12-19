@@ -25,9 +25,10 @@
 //! # }
 //! # }
 //! ```
-use super::shape::{self, Cap, Path};
+use super::shape::{self, ArcCache, Cap};
 
 use alloc::boxed::Box;
+use core::cell::RefCell;
 use core::f32::consts::TAU;
 use iced_core::layout::{self, Limits, Node};
 use iced_core::time::{Duration, Instant};
@@ -147,12 +148,16 @@ fn turn(elapsed: u64, period: u64, steps: u64) -> (u64, u64) {
 }
 
 /// The state of a [`Spinner`].
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Default)]
 struct State {
     /// The time of the first frame.
     start: Option<Instant>,
     /// The current step of the turn.
     step: u64,
+    /// The paths of the last frame: the track is always the same, and the
+    /// arc is built in the buffers of the one before.
+    track: RefCell<ArcCache>,
+    arc: RefCell<ArcCache>,
 }
 
 impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer>
@@ -229,7 +234,14 @@ where
 
         if let Some(track) = style.track {
             renderer.fill_path(
-                &Path::arc(center, radius, self.thickness, 0.0, TAU, Cap::Butt),
+                state.track.borrow_mut().arc(
+                    center,
+                    radius,
+                    self.thickness,
+                    0.0,
+                    TAU,
+                    Cap::Butt,
+                ),
                 track,
             );
         }
@@ -240,7 +252,14 @@ where
         let tail = head - libm::roundf(self.arc_length / step) * step;
 
         renderer.fill_path(
-            &Path::arc(center, radius, self.thickness, tail, head, Cap::Round),
+            state.arc.borrow_mut().arc(
+                center,
+                radius,
+                self.thickness,
+                tail,
+                head,
+                Cap::Round,
+            ),
             style.arc,
         );
     }

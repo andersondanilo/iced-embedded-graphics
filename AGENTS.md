@@ -24,6 +24,10 @@ the future `embedded-graphics` renderer"), but this crate depends on the
 - No FPU: keep `f32` out of per-pixel loops; convert to integers when recording
   primitives (ADR 0005). Use `libm`/`num-traits` for float math, not inherent
   `f32` methods (they need `std`).
+- New or changed widgets follow the rules of ADR 0033: fixed-point geometry
+  through `shape::Path`, static shapes cached in the widget state
+  (`shape::Cache`, `shape::ArcCache`), no trigonometry or float formatting per
+  frame, vectors with a known size, and an instruction count in the commit.
 - RAM is tiny (~272 KB): no full framebuffers inside the library; the caller
   supplies the strip buffer (ADR 0003).
 - Every public item is documented (`missing_docs = "deny"`).
@@ -141,4 +145,6 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0028](docs/adr/0028-readme-gallery-checked-by-tests.md) | README gallery checked by tests | Accepted |
 | [0029](docs/adr/0029-resumable-qoi-decoding-across-strips.md) | Resumable QOI decoding across strips | Accepted |
 | [0030](docs/adr/0030-more-extra-widgets.md) | More extra widgets | Accepted |
-| [0031](docs/adr/0031-float-math-with-integers-when-recording.md) | Float math with integers when recording | Accepted |
+| [0031](docs/adr/0031-float-math-with-integers-when-recording.md) | Float math with integers when recording | Accepted, extended by 0032 |
+| [0032](docs/adr/0032-fixed-point-paths-and-cached-arcs.md) | Fixed-point paths and cached arcs | Accepted |
+| [0033](docs/adr/0033-rules-for-widgets-on-targets-without-an-fpu.md) | Rules for widgets on targets without an FPU | Accepted |

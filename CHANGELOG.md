@@ -1,5 +1,63 @@
 # Changelog
 
+## [0.2.0](https://github.com/andersondanilo/iced-embedded-graphics/compare/v0.1.0...v0.2.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **extra-widgets:** chart::Style has a new labels field, and charts need a text renderer.
+* **extra-widgets:** roller takes its options by value as any Borrow<[T]> (pass arrays or slices instead of references to arrays), Roller gains a type parameter for them, and the selected option is any Borrow<T>.
+* **extra-widgets:** Arc and Gauge gain a value type parameter, Arc::step takes the value type, Gauge::format takes an f64, and arc::Status has a new Disabled variant.
+* **extra-widgets:** the on-screen keyboard moved from `iced_embedded_graphics::keyboard` to `iced_embedded_graphics::extra_widgets::keyboard`; `Keyboard` and `keyboard` are also re-exported from `extra_widgets`.
+* **deps:** the re-exported iced_nostd crates are now 0.2: Program::update returns Task<Message>; return Task::none() where it returned nothing.
+
+### Features
+
+* **examples:** add the round extra widgets tour ([8b96d95](https://github.com/andersondanilo/iced-embedded-graphics/commit/8b96d9500f239cd6d56c72070bc8cdae65493d10))
+* **examples:** swipe between the pages of the extra widgets tour ([796ee99](https://github.com/andersondanilo/iced-embedded-graphics/commit/796ee998cf0482bea6fb798aefed9393f8be0ea5))
+* **examples:** tour the clock, status icons, list, spinbox, toast and calendar ([3a60487](https://github.com/andersondanilo/iced-embedded-graphics/commit/3a60487814fd2772102127b5525ae16cf939696d))
+* **extra-widgets:** add arc ([9c11983](https://github.com/andersondanilo/iced-embedded-graphics/commit/9c1198303b06298c51353c3f9ccba0162a773855))
+* **extra-widgets:** add bar ([18a68b8](https://github.com/andersondanilo/iced-embedded-graphics/commit/18a68b8b78f8a0a08c4ffb1aee78210f16c304db))
+* **extra-widgets:** add battery, wifi and signal indicators ([1cf9056](https://github.com/andersondanilo/iced-embedded-graphics/commit/1cf905626e9e4b4482647e38c393e66973dca22e))
+* **extra-widgets:** add button matrix ([ae50bfe](https://github.com/andersondanilo/iced-embedded-graphics/commit/ae50bfe8d2091561ab9af9b1431d818a52133cf6))
+* **extra-widgets:** add calendar ([cdddc41](https://github.com/andersondanilo/iced-embedded-graphics/commit/cdddc414da415b99d6cbfa3103717af27bc80047))
+* **extra-widgets:** add chart ([c4c0a65](https://github.com/andersondanilo/iced-embedded-graphics/commit/c4c0a65303a8f929802d8f6633b11672bb4ee635))
+* **extra-widgets:** add clock ([a021dfd](https://github.com/andersondanilo/iced-embedded-graphics/commit/a021dfd8c374458881c94bca0ce548d9b4c1cd66))
+* **extra-widgets:** add gauge ([50e81e1](https://github.com/andersondanilo/iced-embedded-graphics/commit/50e81e137be2c0666d06beea2d8dd9add8f964c2))
+* **extra-widgets:** add led ([86e4e91](https://github.com/andersondanilo/iced-embedded-graphics/commit/86e4e91b3ad48394cc700fa53535acf73e687f53))
+* **extra-widgets:** add list ([d3a86ab](https://github.com/andersondanilo/iced-embedded-graphics/commit/d3a86abcfd113e52ce5ebe2e1d2c2f36c3283831))
+* **extra-widgets:** add message box ([6699b21](https://github.com/andersondanilo/iced-embedded-graphics/commit/6699b21d1a27c95aa8e0c7379e7d38c2679f27dd))
+* **extra-widgets:** add roller ([8908857](https://github.com/andersondanilo/iced-embedded-graphics/commit/8908857f78f65aac004f828498af26bc06ce9932))
+* **extra-widgets:** add scale ([4bd6249](https://github.com/andersondanilo/iced-embedded-graphics/commit/4bd6249bb6034b8d2fdd26ee6959156826d2ef22))
+* **extra-widgets:** add spinbox ([e5ff93e](https://github.com/andersondanilo/iced-embedded-graphics/commit/e5ff93e5fca70680d29560264276bc056dd65162))
+* **extra-widgets:** add spinner ([e777c0c](https://github.com/andersondanilo/iced-embedded-graphics/commit/e777c0cd444ae9cd2d4308b4ead3fc2c40c36216))
+* **extra-widgets:** add tab_view ([fbc51f0](https://github.com/andersondanilo/iced-embedded-graphics/commit/fbc51f08d47e274b3d6436f902d87c44762ec69f))
+* **extra-widgets:** add the shape renderer trait and paths ([972d939](https://github.com/andersondanilo/iced-embedded-graphics/commit/972d939e3880851acb38c578b131db6ee6182039))
+* **extra-widgets:** add tile view ([bd81e6f](https://github.com/andersondanilo/iced-embedded-graphics/commit/bd81e6fe07fee6a16b8b754f84d3358583666a1d))
+* **extra-widgets:** add toast ([7b10bce](https://github.com/andersondanilo/iced-embedded-graphics/commit/7b10bce771006478b9aae8b6386e1d67a272f567))
+* **extra-widgets:** label charts, mark their points and chart deques ([02fb313](https://github.com/andersondanilo/iced-embedded-graphics/commit/02fb31352a824508a407064c4765a415048e1696))
+* **extra-widgets:** settle the roller and let its options wrap around ([c32338d](https://github.com/andersondanilo/iced-embedded-graphics/commit/c32338d48348853781ae835bcd2cddfc25417110))
+* **extra-widgets:** take any number type in arc and gauge ([41473e9](https://github.com/andersondanilo/iced-embedded-graphics/commit/41473e9bf5f43e96c2f068b46dfd09b9defc8f7d))
+* **fonts:** generate fonts of any TTF with only the characters used ([21fd1d8](https://github.com/andersondanilo/iced-embedded-graphics/commit/21fd1d84a3d86307339d0a1e84012125919b2309))
+
+
+### Performance Improvements
+
+* **raster:** draw each strip from the items that touch it ([9c1c9c2](https://github.com/andersondanilo/iced-embedded-graphics/commit/9c1c9c283ccff174fbc03435f68d730379ff85be))
+* **raster:** scan polygons with an active edge list ([f9a09f8](https://github.com/andersondanilo/iced-embedded-graphics/commit/f9a09f8a778b6c941d2246091cd0169d4f0232db))
+* **raster:** send only the changed columns of damaged strips ([66462c0](https://github.com/andersondanilo/iced-embedded-graphics/commit/66462c03598c9780a15ef3e22fd66cd219cd33f3))
+* **raster:** speed up corners, polygons, text, images and damage hashing ([7cca36b](https://github.com/andersondanilo/iced-embedded-graphics/commit/7cca36bfe63b9e4e285797feddff13c20fb404f5))
+
+
+### Code Refactoring
+
+* **extra-widgets:** move the keyboard to extra_widgets ([2801652](https://github.com/andersondanilo/iced-embedded-graphics/commit/2801652835f553080928b6eb36b6e1ca88edfc8e))
+
+
+### Build System
+
+* **deps:** move to iced_nostd 0.2 with tasks and subscriptions ([fff1d1f](https://github.com/andersondanilo/iced-embedded-graphics/commit/fff1d1f2a3ab739992bbedae6814cfca40fa9ec4))
+
 ## 0.1.0 (2026-12-16)
 
 

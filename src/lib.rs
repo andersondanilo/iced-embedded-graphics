@@ -17,6 +17,7 @@ mod color;
 mod convert;
 mod damage;
 pub mod extra_widgets;
+mod fixed;
 #[cfg(feature = "canvas")]
 pub mod geometry;
 mod gradient;

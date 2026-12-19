@@ -1,11 +1,12 @@
 //! Filled shapes for the extra widgets: [`Path`] and the [`Renderer`]
 //! trait that fills it (ADR 0024).
 use crate::color::DisplayColor;
+use crate::fixed;
 use crate::text::FontProvider;
 
 use alloc::rc::Rc;
 use alloc::vec::Vec;
-use core::f32::consts::{PI, TAU};
+use core::f32::consts::TAU;
 use iced_core::{Color, Point, Radians, Vector};
 
 /// A renderer that can fill [`Path`]s.
@@ -151,16 +152,39 @@ impl Path {
         self.ends.push(self.points.len() as u32);
     }
 
+    /// Adds a closed polygon whose `points` already turn clockwise on
+    /// screen, like the ones made of growing angles.
+    fn push_clockwise(&mut self, points: impl IntoIterator<Item = Point>) {
+        let start = self.points.len();
+        self.points.extend(points);
+
+        if self.points.len() - start < 3 {
+            self.points.truncate(start);
+            return;
+        }
+
+        debug_assert!(signed_area(&self.points[start..]) >= 0.0);
+
+        self.ends.push(self.points.len() as u32);
+    }
+
     /// Adds a circle.
     pub fn push_circle(&mut self, center: Point, radius: f32) {
+        self.push_disc(Origin::new(center), radius);
+    }
+
+    fn push_disc(&mut self, origin: Origin, radius: f32) {
         if !positive(radius) {
             return;
         }
 
-        let step = step(radius);
-        let n = libm::roundf(TAU / step) as u32;
+        let n = i64::from(divisions(radius));
+        let step = fixed::TURN / n;
+        let radius = fixed::to_q16(radius);
 
-        self.push_polygon((0..n).map(|k| at(center, radius, k as f32 * step)));
+        self.push_clockwise(
+            (0..n).map(|k| origin.along(radius, Direction::of_turns(k * step))),
+        );
     }
 
     /// Adds a band of `width` centred on the circle of `radius` around
@@ -189,28 +213,33 @@ impl Path {
         }
 
         let full = end - start >= TAU;
-
-        if full {
-            end = start + TAU;
-        }
-
         let outer = radius + width / 2.0;
         let inner = (radius - width / 2.0).max(0.0);
-        let step = step(outer);
+
+        // From here on everything is fixed point: floats are emulated on
+        // the main targets, and an arc has many vertices.
+        let from = fixed::turns(start);
+        let to = if full {
+            from + fixed::TURN
+        } else {
+            fixed::turns(end)
+        };
+        let step = fixed::TURN / i64::from(divisions(outer));
         // The direction of every angle, computed once for both sides of
         // the band (and for the caps).
-        let directions: Vec<(f32, f32)> =
-            grid(start, end, step).map(direction).collect();
-        let on = |radius: f32, direction| along(center, radius, direction);
+        let directions: Vec<Direction> =
+            grid(from, to, step).map(Direction::of_turns).collect();
+        let origin = Origin::new(center);
+        let (outer, inner) = (fixed::to_q16(outer), fixed::to_q16(inner));
 
-        let band = directions.iter().map(|&d| on(outer, d));
+        let band = directions.iter().map(|&d| origin.along(outer, d));
 
-        if inner > 0.0 {
-            self.push_polygon(
-                band.chain(directions.iter().rev().map(|&d| on(inner, d))),
-            );
+        if inner > 0 {
+            self.push_clockwise(band.chain(
+                directions.iter().rev().map(|&d| origin.along(inner, d)),
+            ));
         } else {
-            self.push_polygon(band.chain(core::iter::once(center)));
+            self.push_clockwise(band.chain(core::iter::once(center)));
         }
 
         if cap == Cap::Round && !full {
@@ -218,8 +247,10 @@ impl Path {
             if let (Some(&first), Some(&last)) =
                 (directions.first(), directions.last())
             {
-                self.push_circle(on(radius, first), width / 2.0);
-                self.push_circle(on(radius, last), width / 2.0);
+                let middle = fixed::to_q16(radius);
+
+                self.push_disc(origin.moved(middle, first), width / 2.0);
+                self.push_disc(origin.moved(middle, last), width / 2.0);
             }
         }
     }
@@ -254,28 +285,52 @@ impl Path {
 /// The angle between the vertices of a circle of `radius`: chords stay
 /// within 0.15 px of the circle, and a whole number of steps makes a turn.
 pub(crate) fn step(radius: f32) -> f32 {
-    const TOLERANCE: f32 = 0.15;
-
-    let step = if radius > TOLERANCE {
-        2.0 * libm::acosf(1.0 - TOLERANCE / radius)
-    } else {
-        PI / 4.0
-    };
-
-    // At least 8 and at most 360 vertices per turn.
-    TAU / libm::ceilf(TAU / step).clamp(8.0, 360.0)
+    TAU / divisions(radius) as f32
 }
 
-/// `start`, the multiples of `step` between `start` and `end`, and `end`.
-fn grid(start: f32, end: f32, step: f32) -> impl Iterator<Item = f32> + Clone {
+/// The number of vertices of a circle of `radius`: the fewest that keep
+/// its chords within 0.15 px of the circle, at least 8 and at most 360.
+fn divisions(radius: f32) -> u32 {
+    /// The tolerance (0.15) in Q46: Q16 like the radius, times Q30 like
+    /// the cosine.
+    const TOLERANCE: i64 = 10_555_312_046_080;
+
+    let radius = i64::from(fixed::to_q16(radius));
+
+    // With `n` vertices the middle of a chord is `radius · (1 - cos(π/n))`
+    // away from the circle, which shrinks as `n` grows.
+    let within = |n: u32| {
+        let (_, cos) = fixed::sin_cos_q30((fixed::TURN / 2) as u32 / n);
+
+        radius * i64::from((1 << 30) - cos) <= TOLERANCE
+    };
+
+    let (mut low, mut high) = (8, 360);
+
+    while low < high {
+        let middle = (low + high) / 2;
+
+        if within(middle) {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+
+    low
+}
+
+/// `start`, the multiples of `step` between `start` and `end`, and `end`
+/// (fractions of a turn, see [`fixed::turns`]).
+fn grid(start: i64, end: i64, step: i64) -> impl Iterator<Item = i64> + Clone {
     // Grid angles closer than this to an end are skipped.
-    let gap = step / 64.0;
-    let first = libm::floorf(start / step) as i32 + 1;
+    let gap = step / 64;
+    let first = start.div_euclid(step) + 1;
 
     core::iter::once(start)
         .chain(
             (first..)
-                .map(move |k| k as f32 * step)
+                .map(move |k| k * step)
                 .skip_while(move |&a| a < start + gap)
                 .take_while(move |&a| a < end - gap),
         )
@@ -287,25 +342,77 @@ fn positive(value: f32) -> bool {
     value > 0.0
 }
 
+/// The cosine and sine of an angle, in Q30. They are computed once for the
+/// points that share an angle, which are placed with [`along`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Direction {
+    cos: i32,
+    sin: i32,
+}
+
+impl Direction {
+    /// The direction of a fraction of a turn (see [`fixed::turns`]).
+    fn of_turns(turns: i64) -> Self {
+        let (sin, cos) = fixed::sin_cos_q30(turns as u32);
+
+        Self { cos, sin }
+    }
+
+    /// The cosine and the sine.
+    pub(crate) fn cos_sin(self) -> (f32, f32) {
+        (fixed::from_q30(self.cos), fixed::from_q30(self.sin))
+    }
+}
+
+/// The center of circles, in Q16.
+#[derive(Debug, Clone, Copy)]
+struct Origin {
+    x: i32,
+    y: i32,
+}
+
+impl Origin {
+    fn new(center: Point) -> Self {
+        Self {
+            x: fixed::to_q16(center.x),
+            y: fixed::to_q16(center.y),
+        }
+    }
+
+    /// The origin `radius` (in Q16) away in a [`Direction`].
+    fn moved(self, radius: i32, direction: Direction) -> Self {
+        let offset = |unit: i32| {
+            ((i64::from(radius) * i64::from(unit) + (1 << 29)) >> 30) as i32
+        };
+
+        Self {
+            x: self.x.saturating_add(offset(direction.cos)),
+            y: self.y.saturating_add(offset(direction.sin)),
+        }
+    }
+
+    /// The point `radius` (in Q16) away in a [`Direction`].
+    fn along(self, radius: i32, direction: Direction) -> Point {
+        let Self { x, y } = self.moved(radius, direction);
+
+        Point::new(fixed::from_q16(x), fixed::from_q16(y))
+    }
+}
+
 /// The point at `angle` on the circle of `radius` around `center`.
 pub(crate) fn at(center: Point, radius: f32, angle: f32) -> Point {
     along(center, radius, direction(angle))
 }
 
-/// The cosine and sine of `angle`. They are the expensive part of a point
-/// on a circle (floats are emulated on the main targets): compute them once
-/// for the points that share an angle, and place those with [`along`].
-pub(crate) fn direction(angle: f32) -> (f32, f32) {
-    (libm::cosf(angle), libm::sinf(angle))
+/// The [`Direction`] of `angle` (radians, clockwise on screen from 0
+/// pointing right).
+pub(crate) fn direction(angle: f32) -> Direction {
+    Direction::of_turns(fixed::turns(angle))
 }
 
-/// The point `radius` away from `center` in a [`direction`].
-pub(crate) fn along(
-    center: Point,
-    radius: f32,
-    (cos, sin): (f32, f32),
-) -> Point {
-    Point::new(center.x + radius * cos, center.y + radius * sin)
+/// The point `radius` away from `center` in a [`Direction`].
+pub(crate) fn along(center: Point, radius: f32, direction: Direction) -> Point {
+    Origin::new(center).along(fixed::to_q16(radius), direction)
 }
 
 /// Twice the signed area of a polygon (positive: clockwise on screen).
@@ -324,6 +431,7 @@ fn signed_area(points: &[Point]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::f32::consts::PI;
 
     const CENTER: Point = Point::new(120.0, 120.0);
 
@@ -342,6 +450,33 @@ mod tests {
         // 6° at a 108 px radius, like the thermostat.
         assert!((step - PI / 30.0).abs() < 1e-4);
         assert_eq!(libm::roundf(TAU / super::step(0.1)), 8.0);
+    }
+
+    #[test]
+    fn divisions_match_the_chord_tolerance() {
+        // The closed form: a vertex every 2·acos(1 - tolerance / radius).
+        let exact = |radius: f32| {
+            let step = 2.0 * libm::acos(1.0 - 0.15 / f64::from(radius));
+
+            core::f64::consts::TAU / step
+        };
+
+        for i in 1..1200 {
+            let radius = i as f32 * 0.25;
+            let exact = exact(radius);
+            let n = f64::from(divisions(radius));
+
+            // Where the closed form is (almost) a whole number, either
+            // neighbour will do.
+            assert!(
+                n == libm::ceil(exact - 1.0e-3).clamp(8.0, 360.0)
+                    || n == libm::ceil(exact + 1.0e-3).clamp(8.0, 360.0),
+                "radius {radius}: {n} for {exact}"
+            );
+        }
+
+        assert_eq!(divisions(0.0), 8);
+        assert_eq!(divisions(1.0e9), 360);
     }
 
     #[test]

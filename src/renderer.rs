@@ -4,7 +4,7 @@ use crate::convert::{self, intersect, is_empty};
 use crate::damage::{self, Piece, Pieces};
 use crate::gradient::{Dither, Ramp};
 use crate::primitive::{Item, Polygon, Primitive, Quad};
-use crate::raster::polygon::{self, ONE};
+use crate::raster::polygon;
 use crate::raster::{self, Scratch, Surface};
 
 use crate::text::{DefaultFonts, FontProvider};
@@ -18,7 +18,7 @@ use iced_core::renderer;
 use core::fmt;
 use core::marker::PhantomData;
 use iced_core::{
-    Background, Color, Font, Gradient, Pixels, Transformation, image,
+    Background, Color, Font, Gradient, Pixels, Transformation, gradient, image,
 };
 
 /// An iced renderer that records a display list and presents it to an
@@ -34,12 +34,13 @@ pub struct Renderer<C, F = DefaultFonts> {
     items: Vec<Item<C>>,
     viewport: Rectangle,
     clips: Vec<Rectangle>,
-    transformations: Vec<Transformation>,
+    transformations: Vec<Transform>,
     pub(crate) default_font: Font,
     pub(crate) default_size: Pixels,
     pub(crate) antialiasing: bool,
     /// How gradients are dithered for `C` (measured once).
     dither: Option<Dither>,
+    ramps: Ramps,
     damage: Option<Damage>,
     hashes: Vec<u64>,
     polygon_hashes: Vec<u64>,
@@ -73,6 +74,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             default_size: Pixels(16.0),
             antialiasing: true,
             dither: Dither::of::<C>(),
+            ramps: Ramps::default(),
             damage: None,
             hashes: Vec::new(),
             polygon_hashes: Vec::new(),
@@ -363,11 +365,11 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
     }
 
     /// Returns the current transformation.
-    pub(crate) fn transformation(&self) -> Transformation {
+    pub(crate) fn transformation(&self) -> Transform {
         self.transformations
             .last()
             .copied()
-            .unwrap_or(Transformation::IDENTITY)
+            .unwrap_or(Transform::IDENTITY)
     }
 
     /// Records a filled polygon given in logical coordinates (canvas
@@ -386,25 +388,19 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
         };
 
         let transformation = self.transformation();
-        let scale = transformation.scale_factor();
-        let offset = transformation.translation();
-        let fixed = ONE as f32;
-        // Without a transformation (the usual case) each coordinate is a
-        // single multiplication: floats are emulated on the main targets.
-        let identity = scale == 1.0 && offset.x == 0.0 && offset.y == 0.0;
-        let points: Vec<Point> = points
+        let shift = polygon::SHIFT as u32;
+        // Without a transformation (the usual case) no float operation is
+        // needed: floats are emulated on the main targets.
+        // Collected straight into the shared slice: the iterators of the
+        // callers know their length.
+        let points: Rc<[Point]> = points
             .map(|(x, y)| {
-                if identity {
-                    Point::new(
-                        convert::coord(x * fixed),
-                        convert::coord(y * fixed),
-                    )
-                } else {
-                    Point::new(
-                        convert::coord((x * scale + offset.x) * fixed),
-                        convert::coord((y * scale + offset.y) * fixed),
-                    )
-                }
+                let (x, y) = transformation.apply(x, y);
+
+                Point::new(
+                    convert::subpixel(x, shift),
+                    convert::subpixel(y, shift),
+                )
             })
             .collect();
 
@@ -416,7 +412,7 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
             bounds,
             clip,
             Primitive::Polygon(Polygon {
-                points: Rc::from(points),
+                points,
                 ends,
                 even_odd,
                 antialias: self.antialiasing,
@@ -450,6 +446,155 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
                 primitive,
             });
         }
+    }
+}
+
+/// The gradients of the previous frame and of the current one.
+///
+/// Building a [`Ramp`] takes trigonometry on emulated floats, and the
+/// gradients of a user interface rarely change from a frame to the next.
+#[derive(Debug, Default)]
+struct Ramps {
+    previous: Vec<RampEntry>,
+    current: Vec<RampEntry>,
+}
+
+/// A gradient, the bounds it fills (in screen pixels) and its ramp, if it
+/// is visible.
+type RampEntry = (gradient::Linear, iced_core::Rectangle, Option<Rc<Ramp>>);
+
+impl Ramps {
+    /// Returns the ramp of `linear` over `bounds`, built only if the same
+    /// gradient was not drawn in this frame or in the previous one.
+    fn get(
+        &mut self,
+        linear: &gradient::Linear,
+        bounds: iced_core::Rectangle,
+        dither: Option<Dither>,
+    ) -> Option<Rc<Ramp>> {
+        let find = |entries: &[RampEntry]| {
+            entries
+                .iter()
+                .find(|(l, b, _)| l == linear && *b == bounds)
+                .map(|(_, _, ramp)| ramp.clone())
+        };
+
+        if let Some(ramp) = find(&self.current) {
+            return ramp;
+        }
+
+        let ramp = find(&self.previous)
+            .unwrap_or_else(|| Ramp::new(linear, bounds, dither).map(Rc::new));
+
+        self.current.push((*linear, bounds, ramp.clone()));
+        ramp
+    }
+
+    /// Starts a frame: the gradients of the last one are kept for it.
+    fn next_frame(&mut self) {
+        core::mem::swap(&mut self.previous, &mut self.current);
+        self.current.clear();
+    }
+}
+
+/// A uniform scale followed by a translation: everything iced's
+/// [`Transformation`] is used for, without multiplying 4×4 matrices of
+/// emulated floats for every primitive.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Transform {
+    scale: f32,
+    x: f32,
+    y: f32,
+    /// Whether coordinates are left as they are (the usual case).
+    identity: bool,
+}
+
+impl Transform {
+    /// Leaves coordinates as they are.
+    pub(crate) const IDENTITY: Self = Self {
+        scale: 1.0,
+        x: 0.0,
+        y: 0.0,
+        identity: true,
+    };
+
+    fn new(transformation: Transformation) -> Self {
+        let translation = transformation.translation();
+
+        Self::from_parts(
+            transformation.scale_factor(),
+            translation.x,
+            translation.y,
+        )
+    }
+
+    fn from_parts(scale: f32, x: f32, y: f32) -> Self {
+        Self {
+            scale,
+            x,
+            y,
+            identity: scale == 1.0 && x == 0.0 && y == 0.0,
+        }
+    }
+
+    /// The transformation that applies `inner` and then `self`.
+    fn then(self, inner: Self) -> Self {
+        if self.identity {
+            inner
+        } else if inner.identity {
+            self
+        } else {
+            Self::from_parts(
+                self.scale * inner.scale,
+                self.x + self.scale * inner.x,
+                self.y + self.scale * inner.y,
+            )
+        }
+    }
+
+    /// The scale factor.
+    pub(crate) fn scale(self) -> f32 {
+        self.scale
+    }
+
+    /// Transforms a point.
+    pub(crate) fn apply(self, x: f32, y: f32) -> (f32, f32) {
+        if self.identity {
+            (x, y)
+        } else {
+            (x * self.scale + self.x, y * self.scale + self.y)
+        }
+    }
+
+    /// Transforms a point.
+    pub(crate) fn point(self, point: iced_core::Point) -> iced_core::Point {
+        let (x, y) = self.apply(point.x, point.y);
+
+        iced_core::Point::new(x, y)
+    }
+
+    /// Transforms a rectangle.
+    pub(crate) fn rectangle(
+        self,
+        rectangle: iced_core::Rectangle,
+    ) -> iced_core::Rectangle {
+        if self.identity {
+            rectangle
+        } else {
+            let (x, y) = self.apply(rectangle.x, rectangle.y);
+
+            iced_core::Rectangle {
+                x,
+                y,
+                width: rectangle.width * self.scale,
+                height: rectangle.height * self.scale,
+            }
+        }
+    }
+
+    /// Transforms a rectangle and rounds it to pixels.
+    pub(crate) fn pixels(self, rectangle: iced_core::Rectangle) -> Rectangle {
+        convert::rectangle(self.rectangle(rectangle))
     }
 }
 
@@ -580,7 +725,7 @@ impl<C: DisplayColor, F: FontProvider> Default for Renderer<C, F> {
 
 impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
     fn start_layer(&mut self, bounds: iced_core::Rectangle) {
-        let bounds = convert::rectangle(bounds * self.transformation());
+        let bounds = self.transformation().pixels(bounds);
         let clip = intersect(&self.clip(), &bounds);
 
         self.clips.push(clip);
@@ -593,7 +738,8 @@ impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
     fn start_transformation(&mut self, transformation: Transformation) {
         let current = self.transformation();
 
-        self.transformations.push(current * transformation);
+        self.transformations
+            .push(current.then(Transform::new(transformation)));
     }
 
     fn end_transformation(&mut self) {
@@ -606,8 +752,8 @@ impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
         background: impl Into<Background>,
     ) {
         let transformation = self.transformation();
-        let scale = transformation.scale_factor();
-        let rect = convert::rectangle(quad.bounds * transformation);
+        let scale = transformation.scale();
+        let rect = transformation.pixels(quad.bounds);
 
         if is_empty(&rect) {
             return;
@@ -618,9 +764,9 @@ impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
             Background::Gradient(Gradient::Linear(linear)) => {
                 // In screen pixels, unrounded, so the gradient lines up
                 // with the bounds whatever the transformation.
-                let bounds = quad.bounds * transformation;
+                let bounds = transformation.rectangle(quad.bounds);
 
-                (None, Ramp::new(&linear, bounds, self.dither).map(Rc::new))
+                (None, self.ramps.get(&linear, bounds, self.dither))
             }
         };
 
@@ -663,6 +809,7 @@ impl<C: DisplayColor, F: FontProvider> iced_core::Renderer for Renderer<C, F> {
         self.items.clear();
         self.clips.clear();
         self.transformations.clear();
+        self.ramps.next_frame();
         self.viewport = convert::rectangle(new_bounds);
     }
 
@@ -695,6 +842,54 @@ mod tests {
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> IRect {
         IRect::new(IPoint::new(x, y), ISize::new(w, h))
+    }
+
+    #[test]
+    fn gradients_are_built_once_while_they_stay_the_same() {
+        use iced_core::{Degrees, gradient};
+
+        let linear = gradient::Linear::new(Degrees(180.0))
+            .add_stop(0.0, Color::WHITE)
+            .add_stop(1.0, Color::BLACK);
+        let mut renderer = Renderer::<Rgb888>::new();
+        let mut frame = |width: f32| {
+            renderer.reset(rect(0.0, 0.0, 100.0, 100.0));
+
+            for _ in 0..2 {
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds: rect(0.0, 0.0, width, 50.0),
+                        ..renderer::Quad::default()
+                    },
+                    Background::Gradient(Gradient::Linear(linear)),
+                );
+            }
+
+            let ramps: Vec<_> = renderer
+                .items
+                .iter()
+                .map(|item| match &item.primitive {
+                    Primitive::Quad(quad) => {
+                        quad.gradient.clone().expect("a gradient")
+                    }
+                    _ => unreachable!(),
+                })
+                .collect();
+
+            assert!(Rc::ptr_eq(&ramps[0], &ramps[1]));
+            ramps[0].clone()
+        };
+
+        let first = frame(100.0);
+        let second = frame(100.0);
+        let resized = frame(80.0);
+        let back = frame(100.0);
+
+        assert!(Rc::ptr_eq(&first, &second));
+        assert!(!Rc::ptr_eq(&second, &resized));
+        // Only the previous frame is remembered.
+        assert!(!Rc::ptr_eq(&second, &back));
+        assert_eq!(second, back);
     }
 
     fn scene() -> Renderer<Rgb888> {

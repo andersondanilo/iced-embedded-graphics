@@ -330,9 +330,10 @@ where
 
         if self.needle {
             let angle = self.angle(self.value);
-            let (cos, sin) = shape::direction(angle);
-            let tip = shape::along(center, rim - MAJOR - 2.0, (cos, sin));
-            let tail = shape::along(center, -(rim * 0.12).max(4.0), (cos, sin));
+            let direction = shape::direction(angle);
+            let tip = shape::along(center, rim - MAJOR - 2.0, direction);
+            let tail = shape::along(center, -(rim * 0.12).max(4.0), direction);
+            let (cos, sin) = direction.cos_sin();
             let across = Vector::new(-sin, cos);
             let side = |point: Point, half: f32| {
                 (point + across * half, point - across * half)

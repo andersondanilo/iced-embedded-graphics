@@ -1,5 +1,13 @@
 //! Pixel colors and alpha blending.
+use crate::fixed;
+
 use embedded_graphics::pixelcolor::{PixelColor, Rgb888, RgbColor};
+
+/// The channels of a color as bytes, like `Color::into_rgba8` but without
+/// float operations (they are emulated on the main targets).
+pub(crate) fn rgba8(color: iced_core::Color) -> [u8; 4] {
+    [color.r, color.g, color.b, color.a].map(fixed::unit_to_u8)
+}
 
 /// A display pixel color the renderer can draw with.
 ///
@@ -21,7 +29,7 @@ impl<C: DisplayColor> Paint<C> {
     /// Converts an iced [`Color`](iced_core::Color), returning `None` when it
     /// is fully transparent (nothing to draw).
     pub fn new(color: iced_core::Color) -> Option<Self> {
-        let [r, g, b, a] = color.into_rgba8();
+        let [r, g, b, a] = rgba8(color);
 
         (a > 0).then(|| Paint {
             color: Rgb888::new(r, g, b).into(),
@@ -33,7 +41,7 @@ impl<C: DisplayColor> Paint<C> {
 /// Converts an iced [`Color`](iced_core::Color) to a display color, ignoring
 /// its alpha.
 pub(crate) fn opaque<C: DisplayColor>(color: iced_core::Color) -> C {
-    let [r, g, b, _] = color.into_rgba8();
+    let [r, g, b, _] = rgba8(color);
 
     Rgb888::new(r, g, b).into()
 }

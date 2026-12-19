@@ -5,7 +5,6 @@ mod stroke;
 pub use frame::Frame;
 
 use crate::color::DisplayColor;
-use crate::convert;
 use crate::renderer::Renderer;
 use crate::text::FontProvider;
 
@@ -68,8 +67,7 @@ impl<C: DisplayColor, F: FontProvider> iced_graphics::geometry::Renderer
                     color,
                     clip,
                 } => {
-                    let clip =
-                        convert::rectangle(*clip * self.transformation());
+                    let clip = self.transformation().pixels(*clip);
 
                     self.fill_polygon(
                         points.iter().copied(),

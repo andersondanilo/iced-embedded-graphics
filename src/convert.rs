@@ -2,16 +2,23 @@
 //!
 //! Everything is rounded once, when a primitive is recorded, so the raster
 //! code never touches floats (ADR 0005).
+use crate::fixed;
+
 use embedded_graphics::geometry::{Point, Size};
 use embedded_graphics::primitives::Rectangle;
 
-/// Coordinates are clamped to this range so integer math cannot overflow.
-const LIMIT: f32 = 1_048_576.0;
-
 /// Rounds a logical coordinate to the nearest pixel.
+///
+/// Coordinates are clamped to ±2²⁰ so integer math cannot overflow, and
+/// `NaN` turns into 0.
 pub(crate) fn coord(value: f32) -> i32 {
-    // `NaN` turns into 0 with `as`.
-    libm::roundf(value.clamp(-LIMIT, LIMIT)) as i32
+    fixed::round_scaled(value, 0)
+}
+
+/// Rounds a logical coordinate to the nearest multiple of `2^-shift`
+/// pixels, and returns it in those units (clamped like [`coord`]).
+pub(crate) fn subpixel(value: f32, shift: u32) -> i32 {
+    fixed::round_scaled(value, shift)
 }
 
 /// Rounds a length to whole pixels (at least 0).

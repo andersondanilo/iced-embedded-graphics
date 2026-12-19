@@ -115,7 +115,7 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0002](docs/adr/0002-separate-crate-depending-on-published-iced-nostd-crates.md) | Separate crate depending on the published iced-nostd crates | Accepted |
 | [0003](docs/adr/0003-display-list-with-strip-presentation.md) | Display list with strip presentation | Accepted |
 | [0004](docs/adr/0004-generic-pixel-color-and-alpha-blending.md) | Generic pixel color and alpha blending | Accepted |
-| [0005](docs/adr/0005-integer-coordinates-at-record-time.md) | Integer coordinates at record time | Accepted |
+| [0005](docs/adr/0005-integer-coordinates-at-record-time.md) | Integer coordinates at record time | Accepted, extended by 0031 |
 | [0006](docs/adr/0006-monofont-text-and-static-font-provider.md) | MonoFont text and a static font provider | Accepted, amended by 0014 |
 | [0007](docs/adr/0007-vector-icons-instead-of-icon-font.md) | Vector icons instead of an icon font | Accepted, amended by 0013 |
 | [0008](docs/adr/0008-no-text-editor-in-v1.md) | No text editor in the first version | Accepted |
@@ -141,3 +141,4 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0028](docs/adr/0028-readme-gallery-checked-by-tests.md) | README gallery checked by tests | Accepted |
 | [0029](docs/adr/0029-resumable-qoi-decoding-across-strips.md) | Resumable QOI decoding across strips | Accepted |
 | [0030](docs/adr/0030-more-extra-widgets.md) | More extra widgets | Accepted |
+| [0031](docs/adr/0031-float-math-with-integers-when-recording.md) | Float math with integers when recording | Accepted |

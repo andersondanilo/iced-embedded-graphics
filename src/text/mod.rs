@@ -12,7 +12,7 @@ pub use paragraph::Paragraph;
 use crate::color::{DisplayColor, Paint};
 use crate::convert;
 use crate::primitive::{Primitive, Quad, TextRun};
-use crate::raster::polygon::{self, ONE};
+use crate::raster::polygon;
 use crate::renderer::Renderer;
 use icons::IconKind;
 
@@ -73,8 +73,8 @@ impl<C: DisplayColor, F: FontProvider> text::Renderer for Renderer<C, F> {
         clip_bounds: iced_core::Rectangle,
     ) {
         let transformation = self.transformation();
-        let origin = position * transformation;
-        let clip = convert::rectangle(clip_bounds * transformation);
+        let origin = transformation.point(position);
+        let clip = transformation.pixels(clip_bounds);
         let face = paragraph.face();
         let glyph_height = face.height();
         let line_px = paragraph.line_px();
@@ -234,22 +234,22 @@ impl<C: DisplayColor, F: FontProvider> Renderer<C, F> {
         } + (line - side) / 2.0;
 
         let transformation = self.transformation();
-        let clip = convert::rectangle(clip_bounds * transformation);
+        let clip = transformation.pixels(clip_bounds);
+        let shift = polygon::SHIFT as u32;
 
         for (i, c) in text.content.chars().enumerate() {
             let Some(kind) = IconKind::from_char(c) else {
                 continue;
             };
 
-            let origin =
-                iced_core::Point::new(x + i as f32 * side, y) * transformation;
-            let fixed = ONE as f32;
+            let (origin_x, origin_y) =
+                transformation.apply(x + i as f32 * side, y);
             let polygon = kind.polygon(
                 Point::new(
-                    convert::coord(origin.x * fixed),
-                    convert::coord(origin.y * fixed),
+                    convert::subpixel(origin_x, shift),
+                    convert::subpixel(origin_y, shift),
                 ),
-                convert::coord(side * transformation.scale_factor() * fixed),
+                convert::subpixel(side * transformation.scale(), shift),
                 paint,
                 self.antialiasing,
             );

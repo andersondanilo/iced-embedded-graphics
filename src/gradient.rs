@@ -4,7 +4,7 @@
 //! gradient is an affine function of the pixel coordinates in fixed point,
 //! and the color stops are 8-bit RGBA. Drawing only adds and interpolates
 //! integers, then [dithers](Dither) the color for the display format.
-use crate::color::{DisplayColor, mul_u8};
+use crate::color::{DisplayColor, mul_u8, rgba8};
 use crate::raster::Surface;
 
 use alloc::vec::Vec;
@@ -126,7 +126,7 @@ impl Ramp {
             .map(|stop| {
                 let offset = libm::roundf(stop.offset * ONE as f32) as u32;
 
-                (offset.min(ONE as u32), stop.color.into_rgba8())
+                (offset.min(ONE as u32), rgba8(stop.color))
             })
             .collect();
 

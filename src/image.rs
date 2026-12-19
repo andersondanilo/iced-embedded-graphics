@@ -34,8 +34,8 @@ impl<C: DisplayColor, F: FontProvider> image::Renderer for Renderer<C, F> {
         clip_bounds: IRect,
     ) {
         let transformation = self.transformation();
-        let rect = convert::rectangle(bounds * transformation);
-        let clip = convert::rectangle(clip_bounds * transformation);
+        let rect = transformation.pixels(bounds);
+        let clip = transformation.pixels(clip_bounds);
         let opacity =
             convert::length(image.opacity.clamp(0.0, 1.0) * 255.0) as u8;
 

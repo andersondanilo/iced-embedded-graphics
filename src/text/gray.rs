@@ -120,10 +120,11 @@ impl GrayFont {
 
         while low < high {
             let middle = (low + high) / 2;
-            let (code, glyph) = self.record(middle);
+            // Only the code is read while searching.
+            let code = u32_at(self.data, HEADER + middle * RECORD);
 
             if code == target {
-                return Some(glyph);
+                return Some(self.record(middle).1);
             } else if code < target {
                 low = middle + 1;
             } else {

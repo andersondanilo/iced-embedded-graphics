@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/andersondanilo/iced-embedded-graphics/compare/v0.2.0...v0.2.1) (2026-12-19)
+
+
+### Performance Improvements
+
+* **examples:** format the thermostat temperatures as integers ([799c8b8](https://github.com/andersondanilo/iced-embedded-graphics/commit/799c8b86448672b350b4a6fc0ce39285b9ed2fbc))
+* record frames without emulated float math ([0e49326](https://github.com/andersondanilo/iced-embedded-graphics/commit/0e493260e90838762ccbe543ccab118858236271))
+
 ## [0.2.0](https://github.com/andersondanilo/iced-embedded-graphics/compare/v0.1.0...v0.2.0) (2026-12-17)
 
 

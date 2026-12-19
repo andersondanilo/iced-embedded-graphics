@@ -6,6 +6,9 @@ Date: 2026-12-19
 
 Accepted
 
+Amended by [ADR 0034](0034-native-floats-where-there-is-an-fpu.md): rule 3
+now uses `iced_core::float`, available since iced-nostd 0.3.
+
 Builds on [ADR 0005](0005-integer-coordinates-at-record-time.md),
 [ADR 0031](0031-float-math-with-integers-when-recording.md),
 [ADR 0032](0032-fixed-point-paths-and-cached-arcs.md) and iced-nostd's

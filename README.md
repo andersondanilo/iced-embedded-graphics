@@ -4,7 +4,8 @@ An [`embedded-graphics`](https://docs.rs/embedded-graphics) renderer for
 [iced-nostd](https://crates.io/crates/iced_nostd_core), the `no_std` fork of
 [iced](https://iced.rs) 0.14 for microcontrollers. The main target is the
 **ESP32-C2** (`riscv32imc`, no FPU, no atomic CAS, ~272 KB SRAM), but it works
-with any `embedded-graphics` `DrawTarget`.
+with any `embedded-graphics` `DrawTarget`, and uses the FPU on boards that
+have one (ARM64, Cortex-M4F/M7, ESP32-S3...).
 
 | Widgets (`Theme::Dark`) | Canvas |
 |---|---|
@@ -50,6 +51,12 @@ with any `embedded-graphics` `DrawTarget`.
   cached geometry (`Rc`).
 - **`image`** feature: raw pixels (`Rgb565`, `Rgb888`, `Gray8`, 1-bit...),
   RGBA, BMP and QOI, sampled from flash while drawing (no decoded copies).
+- **`fpu`** feature: float math with FPU instructions, here and in
+  iced-nostd, instead of the integer versions made for chips without one.
+  aarch64, ARM `eabihf` (Cortex-M4F/M7) and x86 use the FPU without it;
+  enable it for RISC-V with the `F` extension, the ESP32/ESP32-S3 or an FPU
+  turned on with `-C target-feature`. The results are the same either way
+  ([ADR 0034](docs/adr/0034-native-floats-where-there-is-an-fpu.md)).
 
 Not supported yet: shadows, canvas gradients (averaged), kerning, rotated
 images/text and `text_editor`. See

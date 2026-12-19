@@ -21,9 +21,12 @@ the future `embedded-graphics` renderer"), but this crate depends on the
   `image::allocate` call required by the fork's API (ADR 0010).
 - No atomic compare-and-swap: no `Arc`, `OnceLock`, `LazyLock`, `spin`... Use
   `Rc`/`RefCell`.
-- No FPU: keep `f32` out of per-pixel loops; convert to integers when recording
-  primitives (ADR 0005). Use `libm`/`num-traits` for float math, not inherent
-  `f32` methods (they need `std`).
+- No FPU on the main target: keep `f32` out of per-pixel loops; convert to
+  integers when recording primitives (ADR 0005). Use `libm`/`num-traits` for
+  float math, not inherent `f32` methods (they need `std`). Targets with an
+  FPU get float instructions through `iced_core::float::uses_fpu()` and the
+  `fpu` feature (ADR 0034): a new float fast path is chosen with it, and the
+  integer version stays the reference, tested against the float one.
 - New or changed widgets follow the rules of ADR 0033: fixed-point geometry
   through `shape::Path`, static shapes cached in the widget state
   (`shape::Cache`, `shape::ArcCache`), no trigonometry or float formatting per
@@ -36,6 +39,7 @@ the future `embedded-graphics` renderer"), but this crate depends on the
 
 ```sh
 cargo test --features canvas,image          # unit + golden image tests (host)
+cargo test --features canvas,image,fpu      # the same with the FPU forced on
 BLESS=1 cargo test --features canvas --test golden --test gallery  # regenerate tests/snapshots/*.png
 cargo clippy --all-targets --features canvas,image
 cargo clippy -p simulator
@@ -49,6 +53,7 @@ cargo test -p round-app                      # drives the round UI with touch ev
 cargo run -p fontgen                         # regenerate src/text/fonts/*.egf
 cargo run -p fontgen -- --font F.ttf --size 48 --chars "0123456789" --out f.egf  # a subset
 cargo check --target riscv32imc-unknown-none-elf --features canvas,image
+cargo check --target thumbv7em-none-eabihf --features canvas,image  # an FPU target
 cargo build -p riscv-smoke --release --target riscv32imc-unknown-none-elf
 tools/size-budget.py target/riscv32imc-unknown-none-elf/release/riscv-smoke --text 145000 --rodata 192000
 ```
@@ -145,6 +150,7 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0028](docs/adr/0028-readme-gallery-checked-by-tests.md) | README gallery checked by tests | Accepted |
 | [0029](docs/adr/0029-resumable-qoi-decoding-across-strips.md) | Resumable QOI decoding across strips | Accepted |
 | [0030](docs/adr/0030-more-extra-widgets.md) | More extra widgets | Accepted |
-| [0031](docs/adr/0031-float-math-with-integers-when-recording.md) | Float math with integers when recording | Accepted, extended by 0032 |
+| [0031](docs/adr/0031-float-math-with-integers-when-recording.md) | Float math with integers when recording | Accepted, extended by 0032, amended by 0034 |
 | [0032](docs/adr/0032-fixed-point-paths-and-cached-arcs.md) | Fixed-point paths and cached arcs | Accepted |
-| [0033](docs/adr/0033-rules-for-widgets-on-targets-without-an-fpu.md) | Rules for widgets on targets without an FPU | Accepted |
+| [0033](docs/adr/0033-rules-for-widgets-on-targets-without-an-fpu.md) | Rules for widgets on targets without an FPU | Accepted, amended by 0034 |
+| [0034](docs/adr/0034-native-floats-where-there-is-an-fpu.md) | Native floats where there is an FPU | Accepted |

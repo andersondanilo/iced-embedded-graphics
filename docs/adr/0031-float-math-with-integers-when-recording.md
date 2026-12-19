@@ -6,6 +6,9 @@ Date: 2026-12-18
 
 Accepted
 
+Amended by [ADR 0034](0034-native-floats-where-there-is-an-fpu.md): where
+there is an FPU, the conversions use float instructions.
+
 Extends [ADR 0005](0005-integer-coordinates-at-record-time.md): the
 conversion from iced's `f32` geometry to the integer display list is itself
 done with integers.

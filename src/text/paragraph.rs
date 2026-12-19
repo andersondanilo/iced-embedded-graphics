@@ -162,8 +162,11 @@ impl<F: FontProvider> Paragraph<F> {
             start += raw.len() + 1;
         }
 
-        let width =
-            self.lines.iter().map(|line| line.width).fold(0.0, f32::max);
+        let width = self
+            .lines
+            .iter()
+            .map(|line| line.width)
+            .fold(0.0, iced_core::float::max);
 
         for line in &mut self.lines {
             let line_width = line.width;

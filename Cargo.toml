@@ -26,8 +26,14 @@ workspace = true
 
 [features]
 default = []
-# Host conveniences (a real clock in `iced_core::time`).
+# Host conveniences (a real clock in `iced_core::time`). It does not imply
+# `fpu`: some `std` targets have no FPU.
 std = ["iced_core/std", "iced_widget/std", "iced_runtime/std", "iced_graphics?/std"]
+# Use the FPU for float math (here and in iced-nostd) on targets where it
+# cannot be detected: RISC-V with the `F` extension, the ESP32/ESP32-S3, or
+# an FPU enabled with `-C target-feature`. aarch64, ARM `eabihf` and x86
+# with SSE use it anyway (ADR 0034).
+fpu = ["iced_core/fpu", "iced_widget/fpu", "iced_runtime/fpu", "iced_graphics?/fpu"]
 # `canvas` widget support (`iced_graphics::geometry::Renderer`).
 canvas = ["dep:iced_graphics", "dep:lyon_path", "iced_widget/canvas"]
 # `image` widget support (raw pixels, BMP and QOI).

@@ -4,6 +4,12 @@
 //! software routine, and `libm`'s `sinf`/`cosf` work in emulated `f64`.
 //! These helpers read the bits of an `f32` once and continue with integer
 //! arithmetic (ADR 0005, ADR 0031).
+//!
+//! Where there is an FPU (as `iced_core::float::uses_fpu` tells: detected
+//! on aarch64, ARM `eabihf` and x86, or the `fpu` feature), the conversions
+//! from `f32` use float instructions instead, with the same results
+//! (ADR 0034). The fixed-point trigonometry stays integer everywhere: a
+//! table lookup is as cheap as `sinf` with an FPU.
 
 /// The number of table intervals in a quarter turn.
 const STEPS: usize = 128;
@@ -45,8 +51,8 @@ const fn quarter_sine() -> [u32; STEPS + 1] {
 /// Rounds `value · 2^shift` to the nearest integer (halves away from zero),
 /// clamped to ±2²⁰. `NaN` is 0.
 ///
-/// The same as `libm::roundf` on the clamped product, without any float
-/// operation.
+/// The same as `libm::roundf` on the clamped product, without `libm` (and
+/// without any float operation where there is no FPU).
 pub(crate) fn round_scaled(value: f32, shift: u32) -> i32 {
     round_clamped(value, shift, 1 << 20)
 }
@@ -58,35 +64,10 @@ pub(crate) fn to_q16(value: f32) -> i32 {
 
 /// Rounds `value · 2^shift` to the nearest integer, clamped to ±`limit`.
 fn round_clamped(value: f32, shift: u32, limit: u32) -> i32 {
-    let bits = value.to_bits();
-    let exponent = ((bits >> 23) & 0xff) as i32;
-    let mantissa = bits & 0x007f_ffff;
-
-    let magnitude = if exponent == 0xff {
-        if mantissa != 0 { 0 } else { limit }
-    } else if exponent == 0 {
-        // Zero and subnormals.
-        0
+    if iced_core::float::uses_fpu() {
+        native::round_clamped(value, shift, limit)
     } else {
-        // value = (1.mantissa) · 2^(exponent - 150)
-        let mantissa = mantissa | 0x0080_0000;
-        let right = 150 - exponent - shift as i32;
-
-        if right > 25 {
-            0
-        } else if right > 0 {
-            (((mantissa >> (right - 1)) + 1) >> 1).min(limit)
-        } else if right > -8 {
-            (mantissa << -right).min(limit)
-        } else {
-            limit
-        }
-    };
-
-    if bits >> 31 == 0 {
-        magnitude as i32
-    } else {
-        -(magnitude as i32)
+        soft::round_clamped(value, shift, limit)
     }
 }
 
@@ -96,36 +77,136 @@ fn round_clamped(value: f32, shift: u32, limit: u32) -> i32 {
 /// The same as `(value * 255.0).round() as u8`, including the rounding of
 /// the product to an `f32` (it decides halves like 147.5 / 255).
 pub(crate) fn unit_to_u8(value: f32) -> u8 {
-    let bits = value.to_bits();
-    let exponent = ((bits >> 23) & 0xff) as i32;
-    let mantissa = bits & 0x007f_ffff;
-
-    if bits >> 31 != 0 || exponent == 0 || (exponent == 0xff && mantissa != 0) {
-        return 0;
-    }
-
-    // value · 255 = product · 2^(exponent - 150), and the product has 31
-    // or 32 bits: an `f32` keeps 24 of them, rounding to even.
-    let product = (mantissa | 0x0080_0000) * 255;
-    let dropped = if product >> 31 == 0 { 7 } else { 8 };
-    let half = 1 << (dropped - 1);
-    let rest = product & ((1 << dropped) - 1);
-    let mut kept = product >> dropped;
-
-    if rest > half || (rest == half && kept & 1 == 1) {
-        kept += 1;
-    }
-
-    let right = 150 - exponent - dropped;
-
-    if right <= 0 {
-        255
-    } else if right > 26 {
-        0
+    if iced_core::float::uses_fpu() {
+        native::unit_to_u8(value)
     } else {
-        let halves = kept >> (right - 1);
+        soft::unit_to_u8(value)
+    }
+}
 
-        ((halves >> 1) + (halves & 1)).min(255) as u8
+/// The integer versions, for targets without an FPU.
+mod soft {
+    /// Rounds `value · 2^shift` to the nearest integer, clamped to ±`limit`.
+    pub(super) fn round_clamped(value: f32, shift: u32, limit: u32) -> i32 {
+        let bits = value.to_bits();
+        let exponent = ((bits >> 23) & 0xff) as i32;
+        let mantissa = bits & 0x007f_ffff;
+
+        let magnitude = if exponent == 0xff {
+            if mantissa != 0 { 0 } else { limit }
+        } else if exponent == 0 {
+            // Zero and subnormals.
+            0
+        } else {
+            // value = (1.mantissa) · 2^(exponent - 150)
+            let mantissa = mantissa | 0x0080_0000;
+            let right = 150 - exponent - shift as i32;
+
+            if right > 25 {
+                0
+            } else if right > 0 {
+                (((mantissa >> (right - 1)) + 1) >> 1).min(limit)
+            } else if right > -8 {
+                (mantissa << -right).min(limit)
+            } else {
+                limit
+            }
+        };
+
+        if bits >> 31 == 0 {
+            magnitude as i32
+        } else {
+            -(magnitude as i32)
+        }
+    }
+
+    /// [`super::unit_to_u8`] reading the bits of the value.
+    pub(super) fn unit_to_u8(value: f32) -> u8 {
+        let bits = value.to_bits();
+        let exponent = ((bits >> 23) & 0xff) as i32;
+        let mantissa = bits & 0x007f_ffff;
+
+        if bits >> 31 != 0
+            || exponent == 0
+            || (exponent == 0xff && mantissa != 0)
+        {
+            return 0;
+        }
+
+        // value · 255 = product · 2^(exponent - 150), and the product has 31
+        // or 32 bits: an `f32` keeps 24 of them, rounding to even.
+        let product = (mantissa | 0x0080_0000) * 255;
+        let dropped = if product >> 31 == 0 { 7 } else { 8 };
+        let half = 1 << (dropped - 1);
+        let rest = product & ((1 << dropped) - 1);
+        let mut kept = product >> dropped;
+
+        if rest > half || (rest == half && kept & 1 == 1) {
+            kept += 1;
+        }
+
+        let right = 150 - exponent - dropped;
+
+        if right <= 0 {
+            255
+        } else if right > 26 {
+            0
+        } else {
+            let halves = kept >> (right - 1);
+
+            ((halves >> 1) + (halves & 1)).min(255) as u8
+        }
+    }
+}
+
+/// The float versions, for targets with an FPU: a handful of float
+/// instructions where `soft` takes a few dozen integer ones.
+mod native {
+    /// [`super::round_clamped`] with float instructions.
+    pub(super) fn round_clamped(value: f32, shift: u32, limit: u32) -> i32 {
+        // Exact: a power of two (an overflow is clamped below).
+        let scaled = value * (1_u32 << shift) as f32;
+        let bound = limit as f32;
+
+        if scaled.is_nan() {
+            0
+        } else if scaled >= bound {
+            limit as i32
+        } else if scaled <= -bound {
+            -(limit as i32)
+        } else {
+            half_away(scaled)
+        }
+    }
+
+    /// [`super::unit_to_u8`] with float instructions.
+    pub(super) fn unit_to_u8(value: f32) -> u8 {
+        // The same `f32` product as `(value * 255.0).round()`.
+        let product = value * 255.0;
+
+        if product.is_nan() || product <= 0.0 {
+            0
+        } else if product >= 255.0 {
+            255
+        } else {
+            half_away(product) as u8
+        }
+    }
+
+    /// Rounds a value below 2³¹ in magnitude to the nearest integer, halves
+    /// away from zero, like `roundf`.
+    fn half_away(value: f32) -> i32 {
+        let whole = value as i32;
+        // Exact: the fraction of an `f32` is an `f32`.
+        let fraction = value - whole as f32;
+
+        if fraction >= 0.5 {
+            whole + 1
+        } else if fraction <= -0.5 {
+            whole - 1
+        } else {
+            whole
+        }
     }
 }
 
@@ -216,6 +297,16 @@ pub(crate) fn sin_cos_q30(phase: u32) -> (i32, i32) {
 mod tests {
     use super::*;
 
+    /// Both versions of the conversions, whichever one this build uses.
+    const ROUND: [(&str, fn(f32, u32, u32) -> i32); 2] = [
+        ("soft", soft::round_clamped),
+        ("native", native::round_clamped),
+    ];
+
+    /// Both versions of [`unit_to_u8`].
+    const UNIT: [(&str, fn(f32) -> u8); 2] =
+        [("soft", soft::unit_to_u8), ("native", native::unit_to_u8)];
+
     /// The sine and cosine of `angle` (radians).
     fn sin_cos(angle: f32) -> (f32, f32) {
         let (sin, cos) = sin_cos_q30(turns(angle) as u32);
@@ -274,29 +365,66 @@ mod tests {
             1048576.6,
         ];
 
-        for shift in [0, 4, 8] {
-            let scale = (1 << shift) as f32;
+        for (name, round) in ROUND {
+            for shift in [0, 4, 8] {
+                let scale = (1 << shift) as f32;
 
-            for value in values {
-                let expected = libm::roundf(
-                    (value * scale).clamp(-1_048_576.0, 1_048_576.0),
-                ) as i32;
+                for value in values {
+                    let expected = libm::roundf(
+                        (value * scale).clamp(-1_048_576.0, 1_048_576.0),
+                    ) as i32;
+
+                    assert_eq!(
+                        round(value, shift, 1 << 20),
+                        expected,
+                        "{name}: {value} << {shift}"
+                    );
+                }
+            }
+
+            // A sweep of ordinary coordinates.
+            for i in -40_000..40_000 {
+                let value = i as f32 * 0.013;
 
                 assert_eq!(
-                    round_scaled(value, shift),
-                    expected,
-                    "{value} << {shift}"
+                    round(value, 4, 1 << 20),
+                    libm::roundf(value * 16.0) as i32,
+                    "{name}: {value}"
                 );
             }
         }
+    }
 
-        // A sweep of ordinary coordinates.
-        for i in -40_000..40_000 {
-            let value = i as f32 * 0.013;
+    #[test]
+    fn soft_and_native_agree() {
+        // Every exponent and a spread of mantissas, both signs, and the
+        // special values.
+        let mut values =
+            alloc::vec![f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+
+        for exponent in 0..=0xfe_u32 {
+            for mantissa in [0, 1, 0x40_0000, 0x7f_ffff, 0x12_3457, 0x7f_fffe] {
+                let bits = exponent << 23 | mantissa;
+
+                values.push(f32::from_bits(bits));
+                values.push(f32::from_bits(bits | 1 << 31));
+            }
+        }
+
+        for value in values {
+            for (shift, limit) in
+                [(0, 1 << 20), (4, 1 << 20), (8, 1 << 20), (16, 1 << 30)]
+            {
+                assert_eq!(
+                    soft::round_clamped(value, shift, limit),
+                    native::round_clamped(value, shift, limit),
+                    "{value} << {shift}"
+                );
+            }
 
             assert_eq!(
-                round_scaled(value, 4),
-                libm::roundf(value * 16.0) as i32,
+                soft::unit_to_u8(value),
+                native::unit_to_u8(value),
                 "{value}"
             );
         }
@@ -304,38 +432,40 @@ mod tests {
 
     #[test]
     fn unit_to_u8_matches_rounding() {
-        for i in 0..=255_u8 {
-            assert_eq!(unit_to_u8(f32::from(i) / 255.0), i);
+        for (name, convert) in UNIT {
+            for i in 0..=255_u8 {
+                assert_eq!(convert(f32::from(i) / 255.0), i);
+            }
+
+            for i in -2000..300_000 {
+                let value = i as f32 * 0.000_005_3;
+
+                assert_eq!(
+                    convert(value),
+                    libm::roundf(value * 255.0) as u8,
+                    "{name}: {value}"
+                );
+            }
+
+            // Halves, like the mix of two colors: 147.5 / 255 is 148.
+            for i in 0..255_u8 {
+                let value = (f32::from(i) + 0.5) / 255.0;
+
+                assert_eq!(
+                    convert(value),
+                    libm::roundf(value * 255.0) as u8,
+                    "{name}: {value}"
+                );
+            }
+
+            assert_eq!(convert(0.5), 128);
+            assert_eq!(convert(-0.0), 0);
+            assert_eq!(convert(1.0e-30), 0);
+            assert_eq!(convert(1.0e30), 255);
+            assert_eq!(convert(f32::INFINITY), 255);
+            assert_eq!(convert(f32::NEG_INFINITY), 0);
+            assert_eq!(convert(f32::NAN), 0);
         }
-
-        for i in -2000..300_000 {
-            let value = i as f32 * 0.000_005_3;
-
-            assert_eq!(
-                unit_to_u8(value),
-                libm::roundf(value * 255.0) as u8,
-                "{value}"
-            );
-        }
-
-        // Halves, like the mix of two colors: 147.5 / 255 is 148.
-        for i in 0..255_u8 {
-            let value = (f32::from(i) + 0.5) / 255.0;
-
-            assert_eq!(
-                unit_to_u8(value),
-                libm::roundf(value * 255.0) as u8,
-                "{value}"
-            );
-        }
-
-        assert_eq!(unit_to_u8(0.5), 128);
-        assert_eq!(unit_to_u8(-0.0), 0);
-        assert_eq!(unit_to_u8(1.0e-30), 0);
-        assert_eq!(unit_to_u8(1.0e30), 255);
-        assert_eq!(unit_to_u8(f32::INFINITY), 255);
-        assert_eq!(unit_to_u8(f32::NEG_INFINITY), 0);
-        assert_eq!(unit_to_u8(f32::NAN), 0);
     }
 
     #[test]

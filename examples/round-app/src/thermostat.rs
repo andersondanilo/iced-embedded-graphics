@@ -103,11 +103,15 @@ impl Program for Thermostat {
             button(text(label).size(20).center().width(Length::Fill)).width(48)
         };
 
+        // Tenths as integers: formatting floats takes a lot of code, and
+        // this runs on every frame.
+        let (target, target_tenths) = tenths(self.target);
+        let (room, room_tenths) = tenths(self.room);
+
         let controls = column![
-            text!("{:.1}°", self.target).size(32),
+            text!("{target}.{target_tenths}°").size(32),
             text!(
-                "Room {:.1}° · {}",
-                self.room,
+                "Room {room}.{room_tenths}° · {}",
                 if self.heating { "Heating" } else { "Off" }
             )
             .size(14),
@@ -156,6 +160,13 @@ impl Program for Thermostat {
     }
 }
 
+/// The whole part and the tenths of a (positive) temperature.
+fn tenths(value: f32) -> (i32, i32) {
+    let tenths = libm::roundf(value * 10.0) as i32;
+
+    (tenths / 10, tenths % 10)
+}
+
 /// A vertical gradient behind everything: warm while heating, cool when
 /// off. Vertical gradients are drawn a row at a time, so they cost about as
 /// much as a solid color.
@@ -188,11 +199,13 @@ fn ends<'a>() -> Element<'a, Message, Theme, R> {
     // The ends of the track are at ±45° below the horizontal.
     let offset = (RADIUS - LABEL_INSET) * core::f32::consts::FRAC_1_SQRT_2;
     let label = |value: f32| {
-        text!("{value:.0}").size(SIZE).width(WIDTH).center().style(
-            |theme: &Theme| text::Style {
+        text!("{}", value as i32)
+            .size(SIZE)
+            .width(WIDTH)
+            .center()
+            .style(|theme: &Theme| text::Style {
                 color: Some(theme.extended_palette().background.strong.text),
-            },
-        )
+            })
     };
 
     container(row![label(MIN), label(MAX)].spacing(2.0 * offset - WIDTH))

@@ -796,9 +796,9 @@ dependencies = [
 
 [[package]]
 name = "iced_nostd_core"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3821aee4bfbce3053addad3f23551907911253dbc98d05c3b33695663f32af17"
+checksum = "05aac7fbd850de3a9ebca1d227774493e4dd2b1a241c02e548c85637953ffc56"
 dependencies = [
  "bitflags",
  "glam",
@@ -812,9 +812,9 @@ dependencies = [
 
 [[package]]
 name = "iced_nostd_futures"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ffab57b7edd8ae9a01e2e3deb99c116e273819b718ed1c7ee50897b2c0a34932"
+checksum = "810bbb229f9ba1b52a7d718dd70739ea76cbfafa58e8a5e6d5908f52c7c1da59"
 dependencies = [
  "futures-core",
  "futures-util",
@@ -824,9 +824,9 @@ dependencies = [
 
 [[package]]
 name = "iced_nostd_runtime"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d777487a13a053361a1fcb332f14271b34e6734d782c67c0008de328338985d"
+checksum = "ca8c91ae8a9b9f496102fd421e6ffe6fe31a2f763d580737e12912cbf40670fd"
 dependencies = [
  "iced_nostd_core",
  "iced_nostd_futures",
@@ -834,9 +834,9 @@ dependencies = [
 
 [[package]]
 name = "iced_nostd_widget"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0320f3a1711944e982c7623100183463c24ffdaad6dc953c46c27845cc22aa15"
+checksum = "71b68f2cb29f25fafc500dce8fbf4940d38bced2319205d9c26a8f024ccb0333"
 dependencies = [
  "iced_nostd_core",
  "log",

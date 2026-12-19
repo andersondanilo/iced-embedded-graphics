@@ -27,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --features canvas,image
+      - run: cargo test --features canvas,image,fpu
       - run: cargo test
       - run: cargo test -p round-app
 
@@ -44,6 +45,17 @@ jobs:
           tools/size-budget.py
           target/riscv32imc-unknown-none-elf/release/riscv-smoke
           --text 145000 --rodata 192000
+
+  # The library on targets with an FPU (ADR 0034): Cortex-M4F/M7, aarch64
+  # and RISC-V with F (which needs the `fpu` feature).
+  fpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add thumbv7em-none-eabihf aarch64-unknown-none riscv32imafc-unknown-none-elf
+      - run: cargo check --target thumbv7em-none-eabihf --features canvas,image
+      - run: cargo check --target aarch64-unknown-none --features canvas,image
+      - run: cargo check --target riscv32imafc-unknown-none-elf --features canvas,image,fpu
 
   # The standalone ESP32-2424S012 firmware (ADR 0016).
   firmware:

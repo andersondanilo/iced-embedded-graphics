@@ -784,7 +784,7 @@ dependencies = [
 
 [[package]]
 name = "iced_embedded_graphics"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "embedded-graphics",
  "iced_nostd_core",

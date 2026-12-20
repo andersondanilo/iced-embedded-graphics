@@ -45,7 +45,10 @@
 //! the [`scrollable`](fn@iced_widget::scrollable) under it, and the focused
 //! input keeps the focus: put content that may not fit above the keyboard
 //! in a scrollable. Touches on the content are delivered when the finger
-//! lifts without moving (ADR 0019).
+//! lifts without moving (ADR 0019). A sideways drag that no horizontal
+//! scrollable takes is left to the parent, so a
+//! [`tile_view`](super::tile_view) around the keyboard still swipes
+//! (ADR 0035).
 mod layout;
 mod pages;
 
@@ -64,7 +67,7 @@ use iced_core::keyboard::key::{self, Key as KeyCode};
 use iced_core::keyboard::{Location, Modifiers};
 use iced_core::layout::{Limits, Node};
 use iced_core::text::{LineHeight, Shaping, Wrapping};
-use iced_core::widget::operation::Focusable;
+use iced_core::widget::operation::{Focusable, Scrollable};
 use iced_core::widget::tree::{self, Tree};
 use iced_core::widget::{Id, Operation};
 use iced_core::{
@@ -158,6 +161,8 @@ where
     /// keyboard hidden, so a drag that starts on a button scrolls a list of
     /// buttons, which a `scrollable` alone does not do. Widgets in the
     /// content then only see taps: sliders and canvas drags stop working.
+    /// Sideways drags that no horizontal scrollable takes are not claimed,
+    /// so a parent such as a tile view can swipe.
     /// Off by default.
     pub fn drag_to_scroll(mut self, drag_to_scroll: bool) -> Self {
         self.drag_to_scroll = drag_to_scroll;
@@ -282,6 +287,47 @@ where
             shell,
             viewport,
         );
+    }
+
+    /// The horizontal scroll of the content's scrollables, added up.
+    fn scrolled_x(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+    ) -> f32 {
+        struct Offsets(f32);
+
+        impl Operation for Offsets {
+            fn scrollable(
+                &mut self,
+                _id: Option<&Id>,
+                _bounds: Rectangle,
+                _content_bounds: Rectangle,
+                translation: Vector,
+                _state: &mut dyn Scrollable,
+            ) {
+                self.0 += translation.x;
+            }
+
+            fn traverse(
+                &mut self,
+                operate: &mut dyn FnMut(&mut dyn Operation),
+            ) {
+                operate(self);
+            }
+        }
+
+        let mut offsets = Offsets(0.0);
+
+        self.content.as_widget_mut().operate(
+            &mut tree.children[0],
+            content_layout(layout),
+            renderer,
+            &mut offsets,
+        );
+
+        offsets.0
     }
 
     /// Gives the content a sequence of synthesized events, each in a fresh
@@ -457,17 +503,70 @@ where
                 touch::Event::FingerMoved { position, .. },
                 Some(ContentTouch::Pending { start, .. }),
             ) => {
-                if start.distance(position) >= DRAG_THRESHOLD {
-                    state.content_touch = Some(ContentTouch::Dragging {
-                        anchor: start,
-                        last: start,
-                    });
+                if start.distance(position) < DRAG_THRESHOLD {
+                    // Not a drag yet: held back, and not claimed, so a
+                    // parent may still take the finger.
+                    return true;
+                }
 
-                    return self.touch_content(
-                        event, tree, layout, renderer, clipboard, shell,
+                let (dx, dy) = (position.x - start.x, position.y - start.y);
+
+                if dx.abs() > dy.abs() {
+                    // A sideways drag: only a horizontal scrollable takes
+                    // it, found out by offering it the scroll.
+                    let probe = Event::Mouse(mouse::Event::WheelScrolled {
+                        delta: mouse::ScrollDelta::Pixels { x: dx, y: 0.0 },
+                    });
+                    let before = self.scrolled_x(tree, layout, renderer);
+                    let mut messages = Vec::new();
+                    let mut fresh = Shell::new(&mut messages);
+
+                    self.forward(
+                        tree,
+                        &probe,
+                        layout,
+                        mouse::Cursor::Available(start),
+                        renderer,
+                        clipboard,
+                        &mut fresh,
                         viewport,
                     );
+
+                    // Captured is not enough (a scrollable captures its
+                    // first scroll even when it does not move): it must
+                    // have moved sideways. If not, the probe leaves no
+                    // trace, capture included.
+                    let taken =
+                        self.scrolled_x(tree, layout, renderer) != before;
+
+                    if taken {
+                        shell.merge(fresh, core::convert::identity);
+                    }
+
+                    let state = tree.state.downcast_mut::<State>();
+
+                    if taken {
+                        state.content_touch = Some(ContentTouch::Dragging {
+                            anchor: start,
+                            last: position,
+                        });
+                        shell.capture_event();
+                    } else {
+                        // Left to the parent (a tile view swiping).
+                        state.content_touch = None;
+                    }
+
+                    return true;
                 }
+
+                state.content_touch = Some(ContentTouch::Dragging {
+                    anchor: start,
+                    last: start,
+                });
+
+                return self.touch_content(
+                    event, tree, layout, renderer, clipboard, shell, viewport,
+                );
             }
             (
                 touch::Event::FingerMoved { position, .. },

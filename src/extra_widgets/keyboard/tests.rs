@@ -519,3 +519,108 @@ fn drag_to_scroll_scrolls_from_buttons_with_the_keyboard_hidden() {
     h.tap_input();
     assert!(h.form().keyboard);
 }
+
+#[test]
+fn a_sideways_drag_does_not_scroll_or_press() {
+    let mut h = Harness::new(Shape::Rectangle);
+    h.instance.program_mut().drag_to_scroll = true;
+
+    drag(&mut h, GO, Point::new(150.0, 92.0));
+    assert_eq!(scrolled(&mut h), 0.0);
+    assert_eq!(h.form().submitted, 0, "a drag is not a tap");
+}
+
+/// A tile view around the form: the keyboard page must still swipe.
+struct Tiles {
+    form: Form,
+    page: usize,
+}
+
+impl Program for Tiles {
+    type Message = Result<usize, Message>;
+    type Theme = Theme;
+    type Renderer = R;
+
+    fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
+        match message {
+            Ok(page) => self.page = page,
+            Err(message) => {
+                let _ = self.form.update(message);
+            }
+        }
+
+        Task::none()
+    }
+
+    fn view(&self) -> Element<'_, Self::Message, Theme, R> {
+        crate::extra_widgets::tile_view(self.page, Ok)
+            .push(self.form.view().map(Err))
+            .push(text_input::<Self::Message, Theme, R>("Other", ""))
+            .into()
+    }
+
+    fn theme(&self) -> Theme {
+        Theme::Dark
+    }
+}
+
+fn tiles() -> (Instance<Tiles>, R) {
+    let form = Form {
+        shape: Shape::Rectangle,
+        drag_to_scroll: true,
+        value: String::new(),
+        keyboard: false,
+        submitted: 0,
+        focus_changes: Vec::new(),
+    };
+
+    (
+        Instance::new(Tiles { form, page: 0 }, Size::new(WIDTH, HEIGHT)),
+        R::new(),
+    )
+}
+
+fn drag_tiles(
+    (instance, renderer): &mut (Instance<Tiles>, R),
+    from: Point,
+    to: Point,
+) {
+    let id = Finger(0);
+    let steps = (from.distance(to) / 10.0).ceil() as usize;
+    let mut send = |event: touch::Event| {
+        instance.queue_event(Event::Touch(event));
+        let _ = instance.update(renderer, &mut clipboard::Null);
+    };
+
+    send(touch::Event::FingerPressed { id, position: from });
+
+    for i in 1..=steps {
+        let t = i as f32 / steps as f32;
+        let position = Point::new(
+            from.x + (to.x - from.x) * t,
+            from.y + (to.y - from.y) * t,
+        );
+
+        send(touch::Event::FingerMoved { id, position });
+    }
+
+    send(touch::Event::FingerLifted { id, position: to });
+}
+
+#[test]
+fn a_tile_view_swipes_from_a_drag_to_scroll_keyboard() {
+    let mut t = tiles();
+
+    drag_tiles(&mut t, Point::new(200.0, 92.0), Point::new(20.0, 92.0));
+    assert_eq!(t.0.program().page, 1);
+    assert_eq!(t.0.program().form.submitted, 0);
+}
+
+#[test]
+fn a_vertical_drag_on_a_tile_scrolls_instead_of_swiping() {
+    let mut t = tiles();
+
+    drag_tiles(&mut t, GO, Point::new(55.0, 30.0));
+    assert_eq!(t.0.program().page, 0);
+    assert_eq!(t.0.program().form.submitted, 0);
+}

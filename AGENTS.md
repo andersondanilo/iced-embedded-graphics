@@ -138,8 +138,8 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0016](docs/adr/0016-board-examples-as-standalone-crates.md) | Board examples as standalone crates | Accepted |
 | [0017](docs/adr/0017-per-strip-polygon-fingerprints.md) | Per-strip polygon fingerprints | Accepted, amended by 0027 |
 | [0018](docs/adr/0018-on-screen-keyboard-as-event-synthesizing-wrapper.md) | On-screen keyboard as an event-synthesizing wrapper | Accepted, amended by 0019 and 0025 |
-| [0019](docs/adr/0019-drags-on-the-content-scroll-while-the-keyboard-is-shown.md) | Drags on the content scroll while the keyboard is shown | Accepted, extended by 0020 |
-| [0020](docs/adr/0020-opt-in-drag-to-scroll-with-the-keyboard-hidden.md) | Opt-in drag to scroll with the keyboard hidden | Accepted |
+| [0019](docs/adr/0019-drags-on-the-content-scroll-while-the-keyboard-is-shown.md) | Drags on the content scroll while the keyboard is shown | Accepted, extended by 0020, amended by 0035 |
+| [0020](docs/adr/0020-opt-in-drag-to-scroll-with-the-keyboard-hidden.md) | Opt-in drag to scroll with the keyboard hidden | Accepted, amended by 0035 |
 | [0021](docs/adr/0021-linear-gradients-for-quad-backgrounds.md) | Linear gradients for quad backgrounds | Accepted, amended by 0022 |
 | [0022](docs/adr/0022-ordered-dithering-for-gradients.md) | Ordered dithering for gradients | Accepted |
 | [0023](docs/adr/0023-tasks-and-subscriptions-from-iced-nostd.md) | Tasks and subscriptions from iced-nostd | Accepted |
@@ -154,3 +154,4 @@ supersede instead of rewriting accepted ones) and add it to this index.
 | [0032](docs/adr/0032-fixed-point-paths-and-cached-arcs.md) | Fixed-point paths and cached arcs | Accepted |
 | [0033](docs/adr/0033-rules-for-widgets-on-targets-without-an-fpu.md) | Rules for widgets on targets without an FPU | Accepted, amended by 0034 |
 | [0034](docs/adr/0034-native-floats-where-there-is-an-fpu.md) | Native floats where there is an FPU | Accepted |
+| [0035](docs/adr/0035-sideways-drags-leave-the-keyboard.md) | Sideways drags leave the keyboard | Accepted |

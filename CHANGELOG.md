@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/andersondanilo/iced-embedded-graphics/compare/v0.3.0...v0.3.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **input:** leave sideways drags on a drag-to-scroll keyboard to the parent ([142467b](https://github.com/andersondanilo/iced-embedded-graphics/commit/142467b3c0ffe835c61d5909c02dd79176812d05))
+
 ## [0.3.0](https://github.com/andersondanilo/iced-embedded-graphics/compare/v0.2.0...v0.3.0) (2026-12-19)
 
 
